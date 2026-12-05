@@ -1,0 +1,73 @@
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+credentials*.json
+*api_key*
+*apikey*
+
+# Participant / biometric data (never commit)
+participant_data/
+participants/
+biometric*/
+biometrics/
+*.edf
+*.bdf
+*.fit
+*.tcx
+*.hrv
+raw_data/
+private_data/
+
+# Downloaded datasets
+data/
+datasets/
+*.csv
+*.parquet
+*.h5
+*.hdf5
+*.npy
+*.npz
+*.zip
+*.tar
+*.tar.gz
+!**/fixtures/*.csv
+
+# Local databases
+*.db
+*.sqlite
+*.sqlite3
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Dependencies
+node_modules/
+venv/
+.venv/
+env/
+__pycache__/
+*.pyc
+vendor/
+.pnpm-store/
+
+# Build output
+dist/
+build/
+out/
+.next/
+.nuxt/
+*.egg-info/
+coverage/
+.cache/
+*.log
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+.claude/settings.local.json
