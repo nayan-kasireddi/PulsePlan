@@ -11,7 +11,7 @@
 - Do not incur charges or publicly deploy private biometric data without explicit authorization.
 
 ## Project conventions
-- Stack: Next.js 15 (App Router) + TypeScript 5.9 (Next 15 cannot load TS 7), plain CSS tokens in `src/app/globals.css`, GSAP (+ @gsap/react, Flip), d3-scale/d3-shape, zod, Node built-in `node:sqlite`.
+- Stack: Next.js 15 (App Router) + TypeScript 5.9 (Next 15 cannot load TS 7), plain CSS tokens in `src/app/globals.css`, GSAP (+ @gsap/react, Flip), d3-scale/d3-shape, zod. Storage via `src/server/db.ts` facade: Supabase (`src/server/store/supabase.ts`, server-only secret key, RLS-locked tables in `supabase/migrations/`) when `SUPABASE_URL` + `SUPABASE_SECRET_KEY` are set, else Node built-in `node:sqlite` (`.data/`). Never use `NEXT_PUBLIC_SUPABASE_*` or a browser Supabase client.
 - Run: `npm run dev` / `npm run build && npm start` (port 3000). Tests: `npm test`. Types: `npm run typecheck`.
 - Secrets are server-only env vars (no `NEXT_PUBLIC_`). Sensor Bio calls only from `src/server/sensorbio/*` via HTTP/2 with `Authorization: APIKey …`. The SDK key is for the mobile SDK and is unused.
 - Missing data is `null`, never 0, and never interpreted as fatigue. Keep provenance labels: measured / self-reported / personal comparison / model / planning suggestion / synthetic.
