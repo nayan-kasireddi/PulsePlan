@@ -1,31 +1,31 @@
 import { z } from "zod";
-import fs from "node:fs";
-import path from "node:path";
 import { getSession } from "@/server/access";
+import { loadIdentityMap, saveIdentityMap } from "@/server/identity";
 import { saveDailyMetrics, saveSleepSessions, upsertProfile, logSync } from "@/server/db";
 import { importJson, importSummaryCsv } from "@/server/import/csv";
 import { dedupeSleepSessions } from "@/lib/sleep";
 import { json, fail, parseBody } from "@/server/http";
 
-const MAP_FILE = path.join(process.env.PULSEPLAN_DATA_DIR || path.join(process.cwd(), ".data"), "private", "import-identity-map.json");
-
-function pseudonymizer() {
-  let map: Record<string, string> = {};
-  try { map = JSON.parse(fs.readFileSync(MAP_FILE, "utf8")); } catch {}
+async function pseudonymizer() {
+  // Stored as { pseudonym: identity }; looked up by normalised identity.
+  const byPseudonym = await loadIdentityMap("import");
+  const byIdentity = new Map(Object.entries(byPseudonym).map(([p, id]) => [id, p]));
   return {
     get(identity: string) {
       const key = identity.trim().toLowerCase();
-      if (!map[key]) map[key] = `i${String(Object.keys(map).length + 1).padStart(2, "0")}`;
-      return map[key];
+      let p = byIdentity.get(key);
+      if (!p) {
+        p = `i${String(byIdentity.size + 1).padStart(2, "0")}`;
+        byIdentity.set(key, p);
+        byPseudonym[p] = key;
+      }
+      return p;
     },
-    save() {
-      fs.mkdirSync(path.dirname(MAP_FILE), { recursive: true });
-      fs.writeFileSync(MAP_FILE, JSON.stringify(map, null, 2), { mode: 0o600 });
-    },
+    save: () => saveIdentityMap("import", byPseudonym),
   };
 }
 
-/** Admin-only import of a Sensor Bio export (CSV summary) or Pulse Plan JSON. Stored locally only. */
+/** Admin-only import of a Sensor Bio export (CSV summary) or Pulse Plan JSON. Identifiers are pseudonymised server-side. */
 export async function POST(req: Request) {
   const { isAdmin } = await getSession();
   if (!isAdmin) return fail("Admin access required.", 403);
@@ -39,9 +39,9 @@ export async function POST(req: Request) {
   if (!p.ok) return p.res;
   try {
     if (p.data.format === "summary_csv") {
-      const ps = pseudonymizer();
+      const ps = await pseudonymizer();
       const r = importSummaryCsv(p.data.text, { asOfDate: p.data.asOfDate, pseudonymFor: (id) => ps.get(id) });
-      ps.save();
+      await ps.save();
       for (const pid of new Set(r.metrics.map((m) => m.profileId))) await upsertProfile({ id: pid, label: `Imported ${pid.toUpperCase()}`, source: "import_csv", timeZone: p.data.timeZone });
       await saveDailyMetrics(r.metrics);
       return json({ ok: true, rows: r.metrics.length, participants: new Set(r.metrics.map((m) => m.profileId)).size, warnings: r.warnings, ignoredColumns: r.ignoredColumns });

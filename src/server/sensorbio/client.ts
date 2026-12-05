@@ -1,11 +1,10 @@
 import "server-only";
-import fs from "node:fs";
-import path from "node:path";
 import { http2Get } from "./http2";
 import { mapDaily, mapSleepSession, type RawSleep } from "./mapper";
 import { dedupeSleepSessions } from "@/lib/sleep";
 import { addDays, todayIn } from "@/lib/time";
 import { logSync, saveDailyMetrics, saveSleepSessions, upsertProfile } from "../db";
+import { loadIdentityMap, saveIdentityMap } from "../identity";
 import type { DailyMetrics } from "@/lib/types";
 
 /**
@@ -55,28 +54,11 @@ async function get<T>(pathAndQuery: string, attempt = 0): Promise<{ status: numb
 
 /* ---------------------- pseudonymous identity mapping ---------------------- */
 // Private mapping file (git-ignored under .data/private). Never sent to the browser.
-const MAP_FILE = path.join(process.env.PULSEPLAN_DATA_DIR || path.join(process.cwd(), ".data"), "private", "identity-map.json");
-
-type IdentityMap = Record<string, string>; // pseudonym -> sensor bio user id
-
-export function readIdentityMap(): IdentityMap {
-  try {
-    return JSON.parse(fs.readFileSync(MAP_FILE, "utf8"));
-  } catch {
-    return {};
-  }
-}
-
-function writeIdentityMap(m: IdentityMap) {
-  fs.mkdirSync(path.dirname(MAP_FILE), { recursive: true });
-  fs.writeFileSync(MAP_FILE, JSON.stringify(m, null, 2), { mode: 0o600 });
-}
-
 /** Fetch org user ids and assign stable pseudonyms (p01, p02, ...). Returns pseudonyms only. */
 export async function refreshRoster(timeZone: string): Promise<string[]> {
   const { data } = await get<{ user_ids: string[] }>("/v1/organizations/users/ids");
   const ids = data?.user_ids ?? [];
-  const map = readIdentityMap();
+  const map = await loadIdentityMap("sensorbio");
   const known = new Set(Object.values(map));
   let n = Object.keys(map).length;
   for (const id of [...ids].sort()) {
@@ -84,14 +66,14 @@ export async function refreshRoster(timeZone: string): Promise<string[]> {
     n++;
     map[`p${String(n).padStart(2, "0")}`] = id;
   }
-  writeIdentityMap(map);
+  await saveIdentityMap("sensorbio", map);
   for (const pid of Object.keys(map)) await upsertProfile({ id: pid, label: `Participant ${pid.toUpperCase()}`, source: "sensorbio_api", timeZone });
   return Object.keys(map);
 }
 
-/** Sync the last `days` local dates for one pseudonymous participant into SQLite. */
+/** Sync the last `days` local dates for one pseudonymous participant into storage. */
 export async function syncParticipant(pseudonym: string, timeZone: string, days = 14) {
-  const map = readIdentityMap();
+  const map = await loadIdentityMap("sensorbio");
   const uid = map[pseudonym];
   if (!uid) throw new SensorBioError("Unknown participant.");
   const q = (extra: string) => `user_id=${encodeURIComponent(uid)}&${extra}`;

@@ -1,0 +1,39 @@
+# Deploying Pulse Plan to Vercel
+
+Vercel runs the Next.js app; **Supabase stores all data** (local SQLite is not used on Vercel).
+
+## Before the first deploy
+1. Run both migrations once in Supabase → **SQL Editor** (not Logs Explorer):
+   `supabase/migrations/0001_init.sql`, then `supabase/migrations/0002_identity_map.sql`.
+2. Make sure local data was copied: `npm run db:copy-to-supabase`.
+
+## Import the project
+1. https://vercel.com/new → **Import Git Repository** → `nayan-kasireddi/PulsePlan`
+   (grant Vercel's GitHub app access to this private repo if asked).
+2. Framework preset: **Next.js** (auto-detected). Build command, output and install: defaults.
+3. **Environment Variables** (Production + Preview). Never prefix any of these with `NEXT_PUBLIC_`:
+
+| Name | Value |
+|---|---|
+| `SUPABASE_URL` | `https://<project-ref>.supabase.co` |
+| `SUPABASE_SECRET_KEY` | `sb_secret_…` (Supabase → Project Settings → API Keys) |
+| `SENSORBIO_API_KEY` | Sensor Bio org API key |
+| `PULSEPLAN_ADMIN_PASSCODE` | long random passcode (unlocks real participant data) |
+| `PULSEPLAN_SESSION_SECRET` | long random string, e.g. `openssl rand -hex 32` |
+| `READINESS_MODEL_MODE` | `pending` (until the teammate's model exists) |
+
+Optional: `READINESS_MODEL_URL`, `READINESS_MODEL_TOKEN`, `VAPID_*`.
+Not needed on Vercel: `SENSORBIO_SDK_KEY`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_DB_*`.
+
+4. **Deploy.**
+
+## Recommended: keep it private
+Vercel → Project → Settings → **Deployment Protection** → enable **Vercel Authentication** for
+Production as well as Preview, so only logged-in members of your Vercel team can open the site.
+Without it, anyone with the URL sees the synthetic demo; real data still needs the admin passcode.
+
+## Behaviour differences on Vercel
+- **Closed-app Web Push** does not fire: it uses in-process timers and Vercel functions are short-lived.
+  In-app reminders, browser notifications (tab open) and `.ics` downloads work.
+- The admin-passcode retry limit is per server instance (in memory), so use a long passcode.
+- Sensor Bio calls use HTTP/2 directly (no proxy on Vercel).

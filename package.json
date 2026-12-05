@@ -13,7 +13,7 @@
     "seed:demo": "node --experimental-strip-types scripts/seed-demo.ts"
   },
   "engines": {
-    "node": ">=22.5"
+    "node": ">=22.13"
   },
   "dependencies": {
     "@fontsource-variable/big-shoulders-display": "^5.3.0",

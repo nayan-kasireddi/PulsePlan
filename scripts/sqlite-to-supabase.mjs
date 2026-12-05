@@ -1,7 +1,8 @@
 // One-off copy of the local SQLite store (.data/pulseplan.db) into Supabase.
 // Usage:  node --env-file=.env.local scripts/sqlite-to-supabase.mjs
 // Needs SUPABASE_URL and SUPABASE_SECRET_KEY (server-only). Idempotent (upserts).
-// Copies only pseudonymous data. The identity map in .data/private/ is NOT copied.
+// Also copies the pseudonym maps from .data/private/ into the RLS-locked identity_map table
+// (needs supabase/migrations/0002_identity_map.sql).
 import { DatabaseSync } from "node:sqlite";
 import path from "node:path";
 import fs from "node:fs";
@@ -46,4 +47,12 @@ if (logs.length) {
   if (!res.ok) throw new Error(`sync_log: HTTP ${res.status}`);
 }
 console.log(`sync_log: ${logs.length} rows`);
+const priv = path.join(path.dirname(file), "private");
+const readJson = (n) => { try { return JSON.parse(fs.readFileSync(path.join(priv, n), "utf8")); } catch { return {}; } };
+const sbMap = readJson("identity-map.json"); // { pseudonym: sensorbioId }
+const imMap = readJson("import-identity-map.json"); // { identity: pseudonym }
+await upsert("identity_map", [
+  ...Object.entries(sbMap).map(([pseudonym, external_id]) => ({ kind: "sensorbio", pseudonym, external_id })),
+  ...Object.entries(imMap).map(([external_id, pseudonym]) => ({ kind: "import", pseudonym, external_id })),
+], "kind,pseudonym");
 console.log("Done.");

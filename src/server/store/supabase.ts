@@ -105,3 +105,16 @@ export async function listDocs<T>(userKey: string, profileId: string, kind: stri
   const rows = check(await sb().from("user_docs").select("key,data").eq("user_key", userKey).eq("profile_id", profileId).eq("kind", kind).order("key"), "listing saved data") as { key: string; data: T }[];
   return rows.map((r) => ({ key: r.key, value: r.data }));
 }
+
+/* ------------------------------ identity map ------------------------------ */
+// pseudonym -> external id (Sensor Bio user id, or the identity column of an import).
+// Table is RLS-locked like the others; this is the only place real identifiers live.
+
+export async function loadIdentityMap(kind: string): Promise<Record<string, string>> {
+  const rows = check(await sb().from("identity_map").select("pseudonym,external_id").eq("kind", kind), "reading the identity map") as { pseudonym: string; external_id: string }[];
+  return Object.fromEntries(rows.map((r) => [r.pseudonym, r.external_id]));
+}
+
+export async function saveIdentityMap(kind: string, map: Record<string, string>) {
+  await upsertChunked("identity_map", Object.entries(map).map(([pseudonym, external_id]) => ({ kind, pseudonym, external_id })), "kind,pseudonym", "saving the identity map");
+}
