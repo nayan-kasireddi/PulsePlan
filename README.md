@@ -43,7 +43,7 @@ can only see the synthetic demo.
 ## Structure
 ```
 src/lib/          pure domain logic (scheduler, sleep math, time zones, baselines) — unit tested
-src/server/       server-only: SQLite, Sensor Bio HTTP/2 adapter, imports, model adapter, push, access
+src/server/       server-only: storage (Supabase or local SQLite), Sensor Bio HTTP/2 adapter, imports, model adapter, push, access
 src/app/          Next.js pages (Today, Planner, Trends, Settings, Welcome, Evening) and /api routes
 src/components/   UI, GSAP motion helpers, reminders engine, charts
 docs/             MODEL_CONTRACT, SENSORBIO, DATA_MODEL, PLANNING_RULES, PROGRESS

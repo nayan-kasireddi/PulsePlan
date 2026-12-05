@@ -8,6 +8,6 @@ export async function PUT(req: Request) {
   const p = await parseBody(req, checkInSchema);
   if (!p.ok) return p.res;
   const doc = { ...p.data, createdAt: Date.now() };
-  putDoc(uid, profile.id, "checkin", p.data.date, doc);
+  await putDoc(uid, profile.id, "checkin", p.data.date, doc);
   return json({ ok: true, checkIn: doc });
 }

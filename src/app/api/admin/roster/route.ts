@@ -9,7 +9,8 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   const { isAdmin } = await getSession();
   if (!isAdmin) return fail("Admin access required.", 403);
-  return json({ profiles: listRealProfiles().map((p) => ({ ...p, lastSync: lastSync(p.id) })) });
+  const profiles = await listRealProfiles();
+  return json({ profiles: await Promise.all(profiles.map(async (p) => ({ ...p, lastSync: await lastSync(p.id) }))) });
 }
 
 /** Admin-only: refresh the roster from Sensor Bio (assigns pseudonyms). */

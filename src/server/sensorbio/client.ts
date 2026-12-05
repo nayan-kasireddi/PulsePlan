@@ -85,7 +85,7 @@ export async function refreshRoster(timeZone: string): Promise<string[]> {
     map[`p${String(n).padStart(2, "0")}`] = id;
   }
   writeIdentityMap(map);
-  for (const pid of Object.keys(map)) upsertProfile({ id: pid, label: `Participant ${pid.toUpperCase()}`, source: "sensorbio_api", timeZone });
+  for (const pid of Object.keys(map)) await upsertProfile({ id: pid, label: `Participant ${pid.toUpperCase()}`, source: "sensorbio_api", timeZone });
   return Object.keys(map);
 }
 
@@ -111,7 +111,7 @@ export async function syncParticipant(pseudonym: string, timeZone: string, days 
       } else stepsByDate.set(p.date, p.value);
     }
   } catch (e) {
-    logSync(pseudonym, "warning", `Steps unavailable: ${(e as Error).message}`);
+    await logSync(pseudonym, "warning", `Steps unavailable: ${(e as Error).message}`);
   }
 
   const rows: DailyMetrics[] = [];
@@ -130,9 +130,9 @@ export async function syncParticipant(pseudonym: string, timeZone: string, days 
     rows.push(row);
   }
   const deduped = dedupeSleepSessions(sessions);
-  saveDailyMetrics(rows);
-  saveSleepSessions(deduped);
+  await saveDailyMetrics(rows);
+  await saveSleepSessions(deduped);
   const withData = rows.filter((r) => r.recoveryScore != null || r.hrv != null || r.steps != null).length;
-  logSync(pseudonym, "ok", `Synced ${days} days (${withData} with measurements, ${deduped.length} sleep sessions).`);
+  await logSync(pseudonym, "ok", `Synced ${days} days (${withData} with measurements, ${deduped.length} sleep sessions).`);
   return { days, withData, sessions: deduped.length };
 }

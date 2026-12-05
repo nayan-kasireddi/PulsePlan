@@ -10,15 +10,15 @@ export const dynamic = "force-dynamic";
 
 export async function GET(req: Request) {
   const { uid, profile } = await getSession();
-  const settings = getSettings(uid, profile);
+  const settings = await getSettings(uid, profile);
   const date = new URL(req.url).searchParams.get("date") || todayIn(settings.timeZone);
-  const m = getMeasurements(profile);
+  const m = await getMeasurements(profile);
   const prediction = await predictReadiness({
     participantId: profile.id,
     date,
     metrics: m.metrics,
     sleep: m.sleep,
-    checkIn: getDoc<CheckIn>(uid, profile.id, "checkin", date),
+    checkIn: await getDoc<CheckIn>(uid, profile.id, "checkin", date),
     timeZone: settings.timeZone,
     isDemo: profile.id === "demo",
   });

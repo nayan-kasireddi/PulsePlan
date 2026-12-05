@@ -1,6 +1,6 @@
 # Internal data model
 
-Types: `src/lib/types.ts`. Storage: SQLite at `.data/pulseplan.db` (git-ignored).
+Types: `src/lib/types.ts`. Storage: **Supabase** (Postgres, schema in `supabase/migrations/0001_init.sql`) when `SUPABASE_URL` and `SUPABASE_SECRET_KEY` are set; otherwise SQLite at `.data/pulseplan.db` (git-ignored). Facade: `src/server/db.ts`. Supabase tables have RLS on with no policies and no grants for `anon`/`authenticated`, so only the server's secret key can read them; only pseudonymous ids are stored and the identity map stays in `.data/private/`. Copy existing local data with `npm run db:copy-to-supabase`.
 
 ## DailyMetrics (one per profile per local date)
 | field | unit | definition |

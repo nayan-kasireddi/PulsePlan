@@ -22,17 +22,17 @@ export function pushStatus() {
   };
 }
 
-export function saveSubscription(uid: string, profileId: string, sub: Sub) {
-  putDoc(uid, profileId, "push_sub", sub.endpoint.slice(-64), sub);
+export async function saveSubscription(uid: string, profileId: string, sub: Sub) {
+  await putDoc(uid, profileId, "push_sub", sub.endpoint.slice(-64), sub);
 }
 
-export function scheduleFromAccepted(uid: string, profileId: string, plan: AcceptedPlan) {
+export async function scheduleFromAccepted(uid: string, profileId: string, plan: AcceptedPlan) {
   const s = pushStatus();
   if (!s.configured) return;
   webpush.setVapidDetails(process.env.VAPID_SUBJECT!, process.env.VAPID_PUBLIC_KEY!, process.env.VAPID_PRIVATE_KEY!);
   const key = `${uid}:${profileId}`;
   for (const t of timers.get(key) ?? []) clearTimeout(t); // replace outdated reminders
-  const subs = listDocs<Sub>(uid, profileId, "push_sub").map((d) => d.value);
+  const subs = (await listDocs<Sub>(uid, profileId, "push_sub")).map((d) => d.value);
   const items = [
     { at: plan.windDownUtc, title: "Time to start winding down", body: "Your wind-down block has started." },
     { at: plan.inBedTargetUtc, title: "In-bed target", body: "This is the in-bed time you planned." },

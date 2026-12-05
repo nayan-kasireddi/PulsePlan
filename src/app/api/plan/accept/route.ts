@@ -12,7 +12,7 @@ export async function POST(req: Request) {
   const { uid, profile } = await getSession();
   const p = await parseBody(req, plannerSchema);
   if (!p.ok) return p.res;
-  const settings = getSettings(uid, profile);
+  const settings = await getSettings(uid, profile);
   const input: PlanInput = { date: p.data.date, timeZone: settings.timeZone, dayStart: p.data.dayStart, wakeTomorrow: p.data.wakeTomorrow, fixed: p.data.fixed, flexible: p.data.flexible };
   const cur = evaluateCurrent(input, settings);
   const accepted: AcceptedPlan = {
@@ -23,8 +23,8 @@ export async function POST(req: Request) {
     windDownUtc: cur.targets.windDownUtc,
     timeZone: settings.timeZone,
   };
-  putDoc(uid, profile.id, "planner", p.data.date, { ...p.data, savedAt: Date.now() });
-  putDoc(uid, profile.id, "accepted", p.data.date, accepted);
-  scheduleFromAccepted(uid, profile.id, accepted); // replaces any outdated push reminders
+  await putDoc(uid, profile.id, "planner", p.data.date, { ...p.data, savedAt: Date.now() });
+  await putDoc(uid, profile.id, "accepted", p.data.date, accepted);
+  await scheduleFromAccepted(uid, profile.id, accepted); // replaces any outdated push reminders
   return json({ ok: true, accepted, conflicts: cur.conflicts });
 }

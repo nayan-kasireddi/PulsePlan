@@ -7,6 +7,6 @@ export async function PUT(req: Request) {
   const { uid, profile } = await getSession();
   const p = await parseBody(req, plannerSchema);
   if (!p.ok) return p.res;
-  putDoc(uid, profile.id, "planner", p.data.date, { ...p.data, savedAt: Date.now() });
+  await putDoc(uid, profile.id, "planner", p.data.date, { ...p.data, savedAt: Date.now() });
   return json({ ok: true });
 }

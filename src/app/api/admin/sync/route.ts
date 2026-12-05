@@ -13,13 +13,13 @@ export async function POST(req: Request) {
   if (!sensorBioConfigured()) return fail("SENSORBIO_API_KEY is not set in .env.local.", 503);
   const p = await parseBody(req, z.object({ profileId: z.string().regex(/^p\d{2,3}$/), days: z.number().int().min(1).max(30).default(14) }));
   if (!p.ok) return p.res;
-  const prof = getProfileRow(p.data.profileId);
+  const prof = await getProfileRow(p.data.profileId);
   if (!prof) return fail("Unknown profile.", 404);
   try {
     const r = await syncParticipant(prof.id, prof.timeZone, p.data.days);
     return json({ ok: true, ...r });
   } catch (e) {
-    logSync(prof.id, "error", (e as Error).message);
+    await logSync(prof.id, "error", (e as Error).message);
     return fail((e as Error).message, 502);
   }
 }

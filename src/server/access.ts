@@ -56,6 +56,6 @@ export async function getSession() {
   const isAdmin = verifyAdminToken(jar.get(ADMIN_COOKIE)?.value);
   const requested = jar.get(PROFILE_COOKIE)?.value || DEMO_PROFILE.id;
   let profile: Profile = DEMO_PROFILE;
-  if (requested !== DEMO_PROFILE.id && isAdmin) profile = getProfileRow(requested) ?? DEMO_PROFILE;
+  if (requested !== DEMO_PROFILE.id && isAdmin) profile = (await getProfileRow(requested)) ?? DEMO_PROFILE;
   return { uid, isAdmin, profile };
 }

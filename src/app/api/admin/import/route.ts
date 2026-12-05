@@ -42,16 +42,16 @@ export async function POST(req: Request) {
       const ps = pseudonymizer();
       const r = importSummaryCsv(p.data.text, { asOfDate: p.data.asOfDate, pseudonymFor: (id) => ps.get(id) });
       ps.save();
-      for (const pid of new Set(r.metrics.map((m) => m.profileId))) upsertProfile({ id: pid, label: `Imported ${pid.toUpperCase()}`, source: "import_csv", timeZone: p.data.timeZone });
-      saveDailyMetrics(r.metrics);
+      for (const pid of new Set(r.metrics.map((m) => m.profileId))) await upsertProfile({ id: pid, label: `Imported ${pid.toUpperCase()}`, source: "import_csv", timeZone: p.data.timeZone });
+      await saveDailyMetrics(r.metrics);
       return json({ ok: true, rows: r.metrics.length, participants: new Set(r.metrics.map((m) => m.profileId)).size, warnings: r.warnings, ignoredColumns: r.ignoredColumns });
     }
     const pid = p.data.profileId || "i99";
     const r = importJson(p.data.text, pid);
-    upsertProfile({ id: pid, label: `Imported ${pid.toUpperCase()}`, source: "import_json", timeZone: p.data.timeZone });
-    saveDailyMetrics(r.metrics);
-    saveSleepSessions(dedupeSleepSessions(r.sleep));
-    logSync(pid, "ok", `Imported ${r.metrics.length} days, ${r.sleep.length} sleep sessions.`);
+    await upsertProfile({ id: pid, label: `Imported ${pid.toUpperCase()}`, source: "import_json", timeZone: p.data.timeZone });
+    await saveDailyMetrics(r.metrics);
+    await saveSleepSessions(dedupeSleepSessions(r.sleep));
+    await logSync(pid, "ok", `Imported ${r.metrics.length} days, ${r.sleep.length} sleep sessions.`);
     return json({ ok: true, rows: r.metrics.length, sleep: r.sleep.length, warnings: r.warnings });
   } catch (e) {
     return fail(`Could not read that file: ${(e as Error).message}`);

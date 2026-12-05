@@ -22,17 +22,18 @@ export function defaultSettings(timeZone: string): UserSettings {
   };
 }
 
-export function getSettings(uid: string, profile: Profile): UserSettings {
-  const saved = getDoc<UserSettings>(uid, profile.id, "settings");
+export async function getSettings(uid: string, profile: Profile): Promise<UserSettings> {
+  const saved = await getDoc<UserSettings>(uid, profile.id, "settings");
   const d = defaultSettings(profile.timeZone);
   return saved ? { ...d, ...saved, notifications: { ...d.notifications, ...saved.notifications } } : d;
 }
 
 /** Measurements for the selected profile only (never the full roster). */
-export function getMeasurements(profile: Profile): { metrics: DailyMetrics[]; sleep: SleepSession[]; lastSync: ReturnType<typeof lastSync> } {
+export async function getMeasurements(profile: Profile): Promise<{ metrics: DailyMetrics[]; sleep: SleepSession[]; lastSync: Awaited<ReturnType<typeof lastSync>> }> {
   if (profile.id === DEMO_PROFILE.id) {
     const h = syntheticHistory(profile.timeZone);
     return { metrics: h.metrics, sleep: dedupeSleepSessions(h.sleep), lastSync: null };
   }
-  return { metrics: loadDailyMetrics(profile.id), sleep: dedupeSleepSessions(loadSleepSessions(profile.id)), lastSync: lastSync(profile.id) };
+  const [metrics, sleep, last] = await Promise.all([loadDailyMetrics(profile.id), loadSleepSessions(profile.id), lastSync(profile.id)]);
+  return { metrics, sleep: dedupeSleepSessions(sleep), lastSync: last };
 }
