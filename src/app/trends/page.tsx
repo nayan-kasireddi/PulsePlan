@@ -37,6 +37,7 @@ export default function TrendsPage() {
   let definition = "";
   let yTick: ((v: number) => string) | undefined;
   let yDomain: [number, number] | undefined;
+  let reference: { value: number; label: string } | null = null;
 
   if (view === "sleepDuration") {
     points = dates.map((date) => ({ date, value: main(date)?.asleepMins != null ? main(date)!.asleepMins! / 60 : null }));
@@ -44,7 +45,8 @@ export default function TrendsPage() {
     fmt = (v) => durationLabel(v * 60);
     kind = "bar";
     title = "Actual sleep duration (main sleep)";
-    definition = `Minutes asleep (light + deep + REM), not time in bed. Your selected target: ${durationLabel(d.settings.sleepTargetMins)}.`;
+    definition = `Minutes asleep (light + deep + REM), not time in bed. Dashed line: the sleep target you selected (${durationLabel(d.settings.sleepTargetMins)}), not a measurement.`;
+    reference = { value: d.settings.sleepTargetMins / 60, label: "your target" };
   } else if (view === "sleepTiming") {
     // Minutes relative to midnight of the wake date: bedtime is negative (previous evening).
     points = dates.map((date) => {
@@ -104,7 +106,7 @@ export default function TrendsPage() {
         {withData === 0 ? (
           <div className="panel" style={{ padding: 40 }}><p className="h3">No data for this metric in the last 14 days</p><p className="small muted" style={{ marginTop: 6 }}>It may not be reported for this profile, or the device was not worn.</p></div>
         ) : (
-          <TimeChart points={points} kind={kind} unit={unit} format={fmt} label={title} band={band} yDomain={yDomain} yTick={yTick} />
+          <TimeChart points={points} kind={kind} unit={unit} format={fmt} label={title} band={band} yDomain={yDomain} yTick={yTick} reference={reference} />
         )}
         <div style={{ display: "flex", gap: 16, alignItems: "center", flexWrap: "wrap", marginTop: 12 }}>
           <span className="small muted">{withData} of 14 days have data.</span>

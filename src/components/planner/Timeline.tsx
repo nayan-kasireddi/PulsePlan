@@ -14,7 +14,7 @@ export interface Column {
   draggable?: boolean;
 }
 
-const PX = 1.05; // px per minute
+const PX = 1.3; // px per minute
 const SLEEP_BAND = 64;
 
 function lanes(blocks: ScheduledBlock[]) {
@@ -156,15 +156,21 @@ export function Timeline({
                         window.addEventListener("pointerup", cancel, { once: true });
                       }}
                     >
-                      <span className="blk-title">{b.title}</span>
-                      {h > 34 && <span className="blk-time">{clockLabel(s)} – {clockLabel(e)}</span>}
+                      {h > 44 ? (
+                        <>
+                          <span className="blk-title">{b.title}</span>
+                          <span className="blk-time">{clockLabel(s)} – {clockLabel(e)}</span>
+                        </>
+                      ) : (
+                        <span className="blk-title">{b.title} <span className="blk-time">· {clockLabel(s)}</span></span>
+                      )}
                     </button>
                   );
                 }
                 return (
                   <div key={b.id} role="listitem" className={cls} style={style} aria-label={label} data-flip-id={`${col.key}-${b.id}`}>
                     <span className="blk-title">{b.kind === "buffer" ? b.title.split(" · ")[0] : b.title}</span>
-                    {h > 34 && b.kind !== "buffer" && b.kind !== "recovery" && <span className="blk-time">{clockLabel(s)} – {clockLabel(e)}</span>}
+                    {h > 44 && b.kind !== "buffer" && b.kind !== "recovery" && <span className="blk-time">{clockLabel(s)} – {clockLabel(e)}</span>}
                   </div>
                 );
               })}

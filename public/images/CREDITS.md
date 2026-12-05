@@ -1,0 +1,19 @@
+# Image credits
+
+All activity images are from Unsplash, used under the Unsplash License
+(https://unsplash.com/license), cropped to 3:2 and colour-graded for consistency.
+They are illustrative stock photos: never participant photos or evidence of outcomes.
+
+| file | Unsplash photo id |
+|---|---|
+| strength | photo-1517836357463-d25dfeac3438 |
+| running | photo-1552674605-db6ffd4facb5 |
+| walking | photo-1551632811-561732d1e306 |
+| cycling | photo-1541625602330-2277a4c46182 |
+| mobility | photo-1571019613454-1cb2f99b2d8b |
+| focus | photo-1434030216411-0b793f4b4173 |
+| relax | photo-1544367567-0f2fcb009e0b |
+| sleep | photo-1541781774459-bb2af2f05b55 |
+| recovery | photo-1499209974431-9dddcece7f88 |
+
+Source URLs: `https://images.unsplash.com/<id>`.

@@ -1,2 +1,61 @@
-# PulsePlan
-A biometric daily planner that uses wearable data, recovery trends, and personal schedules to balance activity and rest.
+# Pulse Plan
+
+Plan your day around your commitments, recent Sensor Bio measurements, how you feel, and the
+sleep target you choose. Built for the Sensor Bio × Silicon Hills biometric hackathon.
+
+> Pulse Plan is a planning aid, not a medical device. No score in it establishes whether exercise,
+> driving or any other activity is safe.
+
+## Quick start
+
+Requires Node ≥ 22.5 (uses the built-in `node:sqlite`).
+
+```bash
+npm install
+cp .env.example .env.local      # then fill in values (see below)
+npm run dev                     # http://localhost:3000
+```
+
+Production-style: `npm run build && npm start`. Tests: `npm test`. Types: `npm run typecheck`.
+
+The app opens on a **synthetic demo profile** (clearly labelled) so it works with no credentials.
+
+## Credentials (`.env.local`, git-ignored, server-only)
+
+| variable | purpose |
+|---|---|
+| `SENSORBIO_API_KEY` | Sensor Bio **Organization API Key** (`sbak_…`) for server-side API calls |
+| `SENSORBIO_SDK_KEY` | Not used by this web app (mobile SDK only); safe to leave set |
+| `PULSEPLAN_ADMIN_PASSCODE` | Unlocks real participant data in **Settings → Data source** |
+| `READINESS_MODEL_*` | Teammate model integration, see `docs/MODEL_CONTRACT.md` |
+| `VAPID_*` | Optional closed-app Web Push (`npx web-push generate-vapid-keys`) |
+
+None use `NEXT_PUBLIC_`; they never reach the browser.
+
+## Using real data
+1. Set `SENSORBIO_API_KEY` and `PULSEPLAN_ADMIN_PASSCODE`, restart.
+2. Settings → Data source → enter passcode → **Refresh roster** (assigns pseudonyms p01…).
+3. **Sync 14 days** for a participant, then **Use**. Or import a summary CSV export.
+
+Identity mappings and the database live in `.data/` (git-ignored). Visitors without the passcode
+can only see the synthetic demo.
+
+## Structure
+```
+src/lib/          pure domain logic (scheduler, sleep math, time zones, baselines) — unit tested
+src/server/       server-only: SQLite, Sensor Bio HTTP/2 adapter, imports, model adapter, push, access
+src/app/          Next.js pages (Today, Planner, Trends, Settings, Welcome, Evening) and /api routes
+src/components/   UI, GSAP motion helpers, reminders engine, charts
+docs/             MODEL_CONTRACT, SENSORBIO, DATA_MODEL, PLANNING_RULES, PROGRESS
+```
+
+## Notifications
+In-app reminders (while open) and browser notifications (after you click *Enable notifications*)
+work out of the box. A downloadable `.ics` is available for each saved plan. Closed-app Web Push
+needs VAPID keys; its scheduling is in-process and not yet verified end to end.
+
+## Docs
+- `docs/MODEL_CONTRACT.md`: readiness model request/response contract for the ML teammate
+- `docs/SENSORBIO.md`: verified API usage and mapping decisions
+- `docs/PLANNING_RULES.md`: every scheduling and suggestion rule
+- `docs/DATA_MODEL.md`: internal representation, units, provenance

@@ -81,10 +81,22 @@ function search(frame: Frame, windows: TimeWindow[], v: ActivityVariant, recover
   return null;
 }
 
-function windowsFor(a: FlexibleActivity, settings: UserSettings): { preferred: TimeWindow[]; label: string } {
+function windowsFor(a: FlexibleActivity, settings: UserSettings, frame?: { dayStart: number; windDownPos: number }): { preferred: TimeWindow[]; label: string } {
   if (a.window) return { preferred: [a.window], label: "the window you chose for it" };
-  if (ACTIVITIES[a.kind].exercise && settings.preferredWorkoutWindows.length)
-    return { preferred: [...settings.preferredWorkoutWindows].sort((x, y) => x.start - y.start), label: "your preferred workout windows" };
+  const ww = [...settings.preferredWorkoutWindows].sort((x, y) => x.start - y.start);
+  if (ACTIVITIES[a.kind].exercise && ww.length) return { preferred: ww, label: "your preferred workout windows" };
+  // R2b: non-exercise activities try time OUTSIDE workout windows first, so workouts keep their slots.
+  if (frame && ww.length) {
+    const gaps: TimeWindow[] = [];
+    let cur = frame.dayStart;
+    for (const w of ww) {
+      if (w.start > cur) gaps.push({ start: cur, end: Math.min(w.start, frame.windDownPos) });
+      cur = Math.max(cur, w.end);
+    }
+    if (cur < frame.windDownPos) gaps.push({ start: cur, end: frame.windDownPos });
+    const valid = gaps.filter((g) => g.end > g.start);
+    if (valid.length) return { preferred: valid, label: "time outside your workout windows" };
+  }
   return { preferred: [], label: "" };
 }
 
@@ -183,7 +195,7 @@ export function planDay(input: PlanInput, settings: UserSettings, ctx: PlanConte
   for (const a of order) {
     const current = variantOf(a);
     const from = a.placedStart != null ? { start: a.placedStart, variantId: current.id } : null;
-    const { preferred, label } = windowsFor(a, settings);
+    const { preferred, label } = windowsFor(a, settings, frame);
     const fullDay: TimeWindow[] = [{ start: frame.dayStart, end: frame.windDownPos }];
 
     // R1: keep the user's own placement if it fits.
@@ -226,7 +238,7 @@ export function planDay(input: PlanInput, settings: UserSettings, ctx: PlanConte
           explanation: inPref
             ? `Placed at ${clockLabel(s)}, the earliest open slot in ${label} (${preferred.map(windowText).join(", ")}).`
             : preferred.length
-              ? `${label[0].toUpperCase() + label.slice(1)} are full, so this is the earliest open slot elsewhere in your day.`
+              ? `No room in ${label}, so this is the earliest open slot elsewhere in your day.`
               : `Placed at ${clockLabel(s)}, the earliest open slot between your commitments.`,
           rules: inPref ? ["R2"] : ["R2", "R3"],
         });
@@ -353,7 +365,8 @@ export function consequenceFor(block: ScheduledBlock, result: { windDownStart: n
   const dur = block.end - block.start;
   if (!after) return null;
   const gap = after.start - block.end;
-  const label = after.kind === "winddown" ? "your wind-down block" : after.kind === "sleep" ? "your in-bed target" : after.title;
+  const label =
+    after.kind === "winddown" ? "your wind-down block" : after.kind === "sleep" ? "your in-bed target" : after.kind === "buffer" ? `the prep/travel buffer for ${after.title.split(" · ").slice(1).join(" · ")}` : after.title;
   if (gap <= 60)
     return `Keeping this ${durationLabel(dur)} session leaves ${gap <= 0 ? "no time" : `only ${durationLabel(gap)}`} before ${label}.`;
   return `After this session there are ${durationLabel(gap)} before ${label}.`;

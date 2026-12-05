@@ -18,10 +18,12 @@ export default function Welcome() {
   const [step, setStep] = useState(0);
   const panel = useRef<HTMLDivElement>(null);
   // Default the time zone to the browser's on first run.
+  // Initialise from loaded settings (also when /welcome is opened directly); default the time zone to the browser's.
   useEffect(() => {
+    if (!data) return;
     const local = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    if (data && !data.settings.onboarded && local) setS((cur) => (cur ? { ...cur, timeZone: local } : cur));
-  }, [data?.settings.onboarded]); // eslint-disable-line react-hooks/exhaustive-deps
+    setS((cur) => cur ?? (!data.settings.onboarded && local ? { ...data.settings, timeZone: local } : data.settings));
+  }, [data]);
   useGSAP(() => {
     if (!panel.current || prefersReducedMotion()) return;
     gsap.from(panel.current.children, { opacity: 0, y: 12, stagger: 0.05, duration: 0.45, clearProps: "all" });

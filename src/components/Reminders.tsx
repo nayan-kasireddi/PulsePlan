@@ -45,7 +45,7 @@ export function useReminderStatus() {
 const KEY = "pp.reminders.v1";
 function persist() {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ planVersion: state.planVersion, fired: state.fired, missed: state.missed, snoozed: state.snoozed }));
+    localStorage.setItem(KEY, JSON.stringify({ planVersion: state.planVersion, fired: state.fired, missed: state.missed, snoozed: state.snoozed, replacedAt: state.replacedAt }));
   } catch {}
 }
 
@@ -89,7 +89,7 @@ export function ReminderEngine() {
   useEffect(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(KEY) || "null");
-      if (saved) set({ planVersion: saved.planVersion, fired: saved.fired ?? [], missed: saved.missed ?? [], snoozed: saved.snoozed ?? {} });
+      if (saved) set({ planVersion: saved.planVersion, fired: saved.fired ?? [], missed: saved.missed ?? [], snoozed: saved.snoozed ?? {}, replacedAt: saved.replacedAt ?? null });
     } catch {}
     set({ permission: notificationSupport() });
   }, []);

@@ -1,0 +1,19 @@
+{
+  "schema_version": "0.1-proposed",
+  "assessed_at": "2026-12-05T13:05:12.000Z",
+  "assessment_date": "2026-12-05",
+  "time_zone": "America/Chicago",
+  "participant_id": "p07",
+  "prediction_target": "Next self-reported exercise readiness (0–10) from the morning check-in on the assessment date.",
+  "features": [
+    { "name": "sensorbio_recovery_score", "value": null, "unit": "score 0-100", "lookback": "assessment date", "missing": true },
+    { "name": "sensorbio_sleep_score", "value": null, "unit": "score 0-100", "lookback": "night ending on assessment date", "missing": true },
+    { "name": "hrv_rmssd", "value": 58, "unit": "ms", "lookback": "main sleep ending on assessment date", "missing": false },
+    { "name": "hrv_rmssd_prior7_mean", "value": 61.4, "unit": "ms", "lookback": "previous 7 days excl. assessment date, ≥4 obs", "missing": false },
+    { "name": "resting_hr", "value": 55, "unit": "bpm", "lookback": "main sleep ending on assessment date", "missing": false },
+    { "name": "resting_hr_prior7_mean", "value": 54.2, "unit": "bpm", "lookback": "previous 7 days excl. assessment date, ≥4 obs", "missing": false },
+    { "name": "asleep_minutes", "value": 402, "unit": "min", "lookback": "main sleep ending on assessment date", "missing": false },
+    { "name": "steps_prev_day", "value": null, "unit": "steps", "lookback": "previous local day", "missing": true }
+  ],
+  "_note": "ILLUSTRATIVE VALUES ONLY. Not real participant data."
+}

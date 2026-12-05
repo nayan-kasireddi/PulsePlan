@@ -253,13 +253,13 @@ p { margin: 0; }
 .blk-title { font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .blk-time { font-variant-numeric: tabular-nums; opacity: 0.8; font-size: 0.75rem; }
 .blk-fixed { background: var(--paper); color: var(--paper-ink); }
-.blk-buffer { background: repeating-linear-gradient(135deg, rgba(244, 236, 224, 0.09) 0 6px, transparent 6px 12px); color: var(--ivory-3); font-size: 0.7rem; padding: 2px 10px; justify-content: center; }
+.blk-buffer { z-index: 0; background: repeating-linear-gradient(135deg, rgba(244, 236, 224, 0.09) 0 6px, transparent 6px 12px); color: var(--ivory-3); font-size: 0.7rem; padding: 2px 10px; justify-content: center; }
 .blk-flexible { background: var(--orange-wash); border-color: rgba(255, 106, 19, 0.65); color: var(--ivory); cursor: pointer; }
 .blk-flexible:hover { background: rgba(255, 106, 19, 0.2); }
 .blk-flexible[data-draggable="true"] { cursor: grab; touch-action: none; }
 .blk-flexible[data-dragging="true"] { cursor: grabbing; box-shadow: var(--shadow); z-index: 6; }
 .blk-flexible.vig { background: var(--orange); color: var(--orange-ink); border-color: var(--orange); }
-.blk-recovery { border: 1px dashed rgba(244, 236, 224, 0.3); color: var(--ivory-3); font-size: 0.7rem; padding: 2px 10px; justify-content: center; }
+.blk-recovery { z-index: 0; border: 1px dashed rgba(244, 236, 224, 0.3); color: var(--ivory-3); font-size: 0.7rem; padding: 2px 10px; justify-content: center; }
 .blk-winddown { background: linear-gradient(180deg, rgba(255, 106, 19, 0.0), rgba(255, 106, 19, 0.16)); border: 1px solid rgba(255, 138, 69, 0.35); color: var(--orange-hi); }
 .blk-sleep { background: #08070a; border: 1px solid var(--line-strong); color: var(--ivory-2); }
 .blk-conflict { outline: 2px solid var(--bad); outline-offset: 1px; }
@@ -327,3 +327,5 @@ p { margin: 0; }
   .tl-mobile { display: block; }
   .hide-mobile { display: none; }
 }
+/* Agenda-first on smaller screens: the schedule comes before the input forms. */
+@media (max-width: 1100px) { .planner > .inputs { order: 2; } .planner > section { order: 1; } }

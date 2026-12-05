@@ -29,6 +29,7 @@ export function TimeChart({
   band,
   yDomain,
   yTick,
+  reference,
 }: {
   points: Point[];
   kind: "line" | "bar" | "range";
@@ -38,17 +39,18 @@ export function TimeChart({
   band?: { lo: number; hi: number } | null;
   yDomain?: [number, number];
   yTick?: (v: number) => string;
+  reference?: { value: number; label: string } | null;
 }) {
   const W = 760;
   const H = 300;
-  const m = { t: 16, r: 16, b: 40, l: 52 };
+  const m = { t: 28, r: 16, b: 40, l: 52 };
   const ref = useRef<SVGSVGElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<number | null>(null);
 
-  const x = useMemo(() => scaleBand<string>().domain(points.map((p) => p.date)).range([m.l, W - m.r]).padding(kind === "bar" ? 0.28 : 0.2), [points, kind]); // eslint-disable-line react-hooks/exhaustive-deps
+  const x = useMemo(() => scaleBand<string>().domain(points.map((p) => p.date)).range([m.l, W - m.r]).padding(kind === "bar" ? 0.5 : 0.2), [points, kind]); // eslint-disable-line react-hooks/exhaustive-deps
   const vals = points.flatMap((p) => (kind === "range" ? [p.lo, p.hi] : [p.value])).filter((v): v is number => v != null);
-  const domain: [number, number] = yDomain ?? (vals.length ? [kind === "bar" ? 0 : Math.min(...vals, band?.lo ?? Infinity) * 0.92, Math.max(...vals, band?.hi ?? -Infinity) * 1.06] : [0, 1]);
+  const domain: [number, number] = yDomain ?? (vals.length ? [kind === "bar" ? 0 : Math.min(...vals, band?.lo ?? Infinity) * 0.92, Math.max(...vals, band?.hi ?? -Infinity, reference?.value ?? -Infinity) * 1.06] : [0, 1]);
   const y = scaleLinear().domain(domain).nice(5).range([H - m.b, m.t]);
   const cx = (d: string) => (x(d) ?? 0) + x.bandwidth() / 2;
   const path = d3line<Point>().defined((p) => p.value != null).x((p) => cx(p.date)).y((p) => y(p.value as number))(points);
@@ -111,10 +113,16 @@ export function TimeChart({
           {points.map((p, i) => (i % 2 === points.length % 2 || points.length <= 8 ? (
             <text key={p.date} x={cx(p.date)} y={H - m.b + 18} textAnchor="middle">{formatDate(p.date, { month: "short", day: "numeric" })}</text>
           ) : null))}
-          <text x={m.l - 44} y={m.t - 4} style={{ fontSize: 11 }}>{unit}</text>
+          <text x={m.l - 44} y={10} style={{ fontSize: 11 }}>{unit}</text>
         </g>
         {band && (
           <rect x={m.l} width={W - m.l - m.r} y={y(band.hi)} height={Math.max(1, y(band.lo) - y(band.hi))} fill="rgba(244,236,224,0.06)" stroke="rgba(244,236,224,0.18)" strokeDasharray="3 4" />
+        )}
+        {reference && (
+          <g aria-hidden>
+            <line x1={m.l} x2={W - m.r} y1={y(reference.value)} y2={y(reference.value)} stroke="rgba(244,236,224,0.7)" strokeWidth={1.5} strokeDasharray="6 5" />
+            <text x={W - m.r} y={y(reference.value) - 6} textAnchor="end" style={{ fontSize: 11, fill: "var(--ivory-2)" }}>{reference.label}</text>
+          </g>
         )}
         {h && <line x1={cx(h.date)} x2={cx(h.date)} y1={m.t} y2={H - m.b} stroke="rgba(244,236,224,0.35)" />}
         {/* missing-data markers: hatched stub at baseline, never a zero value */}
