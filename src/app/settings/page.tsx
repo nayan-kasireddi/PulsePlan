@@ -1,0 +1,229 @@
+"use client";
+import { useEffect, useState } from "react";
+import { api, useApp } from "@/components/AppState";
+import { Icon } from "@/components/Icon";
+import { Notice, Prov } from "@/components/ui";
+import { ActivityFields, NotificationPrefFields, SleepFields, settingsValid } from "@/components/SettingsForm";
+import { enableBrowserNotifications, useReminderStatus } from "@/components/Reminders";
+import { clockLabel, localMinutes } from "@/lib/time";
+import { SOURCE_LABEL, type UserSettings } from "@/lib/types";
+
+function ChannelRow({ name, state, detail }: { name: string; state: "on" | "off" | "setup" | "blocked"; detail: React.ReactNode }) {
+  const color = state === "on" ? "var(--good)" : state === "blocked" ? "var(--bad)" : state === "setup" ? "var(--warn)" : "var(--ivory-3)";
+  const word = state === "on" ? "Working" : state === "blocked" ? "Blocked" : state === "setup" ? "Setup required" : "Off";
+  return (
+    <div className="item" style={{ gridTemplateColumns: "1fr auto" }}>
+      <div><div className="item-title">{name}</div><div className="item-meta">{detail}</div></div>
+      <span className="small" style={{ color, fontWeight: 650, display: "inline-flex", gap: 6, alignItems: "center" }}>
+        <Icon name={state === "on" ? "check" : state === "blocked" ? "x" : "alert"} size={16} /> {word}
+      </span>
+    </div>
+  );
+}
+
+function Notifications() {
+  const { data } = useApp();
+  const st = useReminderStatus();
+  const [pushMsg, setPushMsg] = useState<string | null>(null);
+  const perm = st.permission;
+  const tz = data!.settings.timeZone;
+  const askPush = async () => {
+    try {
+      if (!("serviceWorker" in navigator) || !("PushManager" in window)) return setPushMsg("This browser does not support Web Push.");
+      if (Notification.permission !== "granted" && (await enableBrowserNotifications()) !== "granted") return setPushMsg("Notification permission was not granted.");
+      const reg = await navigator.serviceWorker.register("/sw.js");
+      const key = data!.push.publicKey!;
+      const pad = "=".repeat((4 - (key.length % 4)) % 4);
+      const raw = atob((key + pad).replace(/-/g, "+").replace(/_/g, "/"));
+      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(raw, (c) => c.charCodeAt(0)) });
+      await api("/api/push/subscribe", { method: "POST", body: JSON.stringify({ subscription: sub.toJSON(), date: data!.date }) });
+      setPushMsg("Subscribed. Delivery depends on this server staying up (in-process scheduling) and has not been verified end to end.");
+    } catch (e) {
+      setPushMsg(`Could not subscribe: ${(e as Error).message}`);
+    }
+  };
+  return (
+    <div style={{ display: "grid", gap: 16 }}>
+      <ul className="item-list">
+        <ChannelRow name="In-app reminders" state="on" detail="Shown as a banner while Pulse Plan is open in a tab. Missed reminders are reported, not shown late." />
+        <ChannelRow
+          name="Browser notifications"
+          state={perm === "granted" ? "on" : perm === "denied" ? "blocked" : perm === "unsupported" ? "setup" : "off"}
+          detail={perm === "denied" ? "Permission was denied. Allow notifications for this site in your browser settings to turn this on. In-app reminders keep working." : perm === "unsupported" ? "This browser does not support notifications." : "Works while a Pulse Plan tab is open (even in the background)."}
+        />
+        <ChannelRow name="Closed-app push" state={data!.push.configured ? "off" : "setup"} detail={data!.push.configured ? "Server has VAPID keys. Subscribe below; not yet verified end to end." : "Needs VAPID keys on the server (see README). Until then, reminders only arrive while the app is open."} />
+        <ChannelRow name="Calendar file" state={data!.accepted ? "on" : "off"} detail={data!.accepted ? <a href={`/api/reminders/ics?date=${data!.date}`}>Download tonight’s reminders (.ics)</a> : "Save a plan to create a calendar file."} />
+      </ul>
+      <div className="row">
+        {perm !== "granted" && perm !== "unsupported" && (
+          <button className="btn btn-primary" onClick={() => enableBrowserNotifications()} disabled={perm === "denied"}><Icon name="bell" /> Enable notifications</button>
+        )}
+        {data!.push.configured && <button className="btn" onClick={askPush}>Subscribe to closed-app push</button>}
+      </div>
+      {pushMsg && <Notice>{pushMsg}</Notice>}
+      <div>
+        <h3 className="h3">Scheduled reminders</h3>
+        {st.items.length === 0 ? (
+          <p className="small muted" style={{ marginTop: 6 }}>None. Accept or save a plan in the Planner to schedule tonight’s reminders.</p>
+        ) : (
+          <ul className="small" style={{ margin: "6px 0 0", paddingLeft: 18, display: "grid", gap: 4 }}>
+            {st.items.map((i) => (
+              <li key={i.id}>
+                {i.kind === "winddown" ? "Wind-down" : "In-bed"} at {clockLabel(localMinutes(st.snoozed[i.id] ?? i.at, tz))}
+                {st.fired.includes(i.id) ? " · shown" : st.missed.includes(i.id) ? " · missed (app was closed)" : st.snoozed[i.id] ? " · snoozed" : " · pending"}
+              </li>
+            ))}
+          </ul>
+        )}
+        {st.replacedAt && <p className="hint" style={{ marginTop: 6 }}>Outdated reminders were replaced when the plan changed at {new Date(st.replacedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.</p>}
+      </div>
+    </div>
+  );
+}
+
+function DataSource() {
+  const { data, reload, toast } = useApp();
+  const d = data!;
+  const [pass, setPass] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [profiles, setProfiles] = useState<{ id: string; label: string; source: string; lastSync: { at: number; status: string; message: string } | null }[]>([]);
+  const [csv, setCsv] = useState<{ name: string; text: string } | null>(null);
+  const [asOf, setAsOf] = useState("");
+
+  const loadProfiles = async () => {
+    try { setProfiles((await api<{ profiles: typeof profiles }>("/api/admin/roster")).profiles); } catch {}
+  };
+  useEffect(() => { if (d.access.isAdmin) loadProfiles(); }, [d.access.isAdmin]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const select = async (id: string) => {
+    setBusy(`sel-${id}`);
+    try { await api("/api/profile", { method: "POST", body: JSON.stringify({ profileId: id }) }); await reload(); toast({ title: `Switched to ${id === "demo" ? "the synthetic demo" : id.toUpperCase()}` }); }
+    catch (e) { toast({ title: "Could not switch profile", body: (e as Error).message, tone: "bad" }); }
+    setBusy(null);
+  };
+
+  return (
+    <div style={{ display: "grid", gap: 18 }}>
+      <p className="small">
+        Current profile: <strong>{d.profile.label}</strong> · {d.profile.source === "synthetic_demo" ? <Prov kind="synthetic">Synthetic demo data</Prov> : <Prov kind="measured">{SOURCE_LABEL[d.profile.source]}</Prov>}
+      </p>
+      {!d.access.isAdmin ? (
+        <>
+          <p className="small muted">Real participant data is kept behind a local admin passcode. Visitors can only see the synthetic demo.</p>
+          {d.access.adminConfigured ? (
+            <form className="row" onSubmit={async (e) => {
+              e.preventDefault(); setErr(null); setBusy("unlock");
+              try { await api("/api/access", { method: "POST", body: JSON.stringify({ passcode: pass }) }); setPass(""); await reload(); toast({ title: "Real-data access unlocked for 12 hours" }); }
+              catch (e2) { setErr((e2 as Error).message); }
+              setBusy(null);
+            }}>
+              <div className="field" style={{ flex: 1, minWidth: 220 }}>
+                <label htmlFor="pass">Admin passcode</label>
+                <input id="pass" type="password" autoComplete="current-password" className="input" value={pass} onChange={(e) => setPass(e.target.value)} aria-invalid={!!err} aria-describedby={err ? "pass-err" : undefined} />
+              </div>
+              <button className="btn" disabled={!pass || busy === "unlock"}><Icon name="lock" /> Unlock</button>
+              {err && <p id="pass-err" className="error-text" role="alert" style={{ width: "100%" }}>{err}</p>}
+            </form>
+          ) : (
+            <Notice tone="warn">Real-data access is not set up. Add <code>PULSEPLAN_ADMIN_PASSCODE</code> to <code>.env.local</code> and restart the server.</Notice>
+          )}
+        </>
+      ) : (
+        <>
+          <div className="row">
+            <button className="btn btn-sm" onClick={() => select("demo")} disabled={d.profile.id === "demo"}>Use synthetic demo</button>
+            <button className="btn btn-sm" disabled={!d.access.sensorBioConfigured || busy === "roster"} onClick={async () => {
+              setBusy("roster");
+              try { const r = await api<{ count: number }>(`/api/admin/roster?tz=${encodeURIComponent(d.settings.timeZone)}`, { method: "POST" }); toast({ title: `Roster refreshed: ${r.count} pseudonymous participants` }); await loadProfiles(); }
+              catch (e) { toast({ title: "Roster refresh failed", body: (e as Error).message, tone: "bad" }); }
+              setBusy(null);
+            }}><Icon name="refresh" size={16} /> {busy === "roster" ? "Refreshing…" : "Refresh roster from Sensor Bio"}</button>
+            <button className="btn btn-sm btn-ghost" onClick={async () => { await api("/api/access", { method: "DELETE" }); await reload(); }}>Lock</button>
+          </div>
+          {!d.access.sensorBioConfigured && <Notice tone="warn">Sensor Bio is not connected. Add <code>SENSORBIO_API_KEY</code> to <code>.env.local</code> and restart. CSV import below still works.</Notice>}
+          {profiles.length > 0 && (
+            <div style={{ maxHeight: 320, overflowY: "auto", border: "1px solid var(--line)", borderRadius: 10, padding: "0 12px" }}>
+              <ul className="item-list">
+                {profiles.map((p) => (
+                  <li key={p.id} className="item">
+                    <div>
+                      <div className="item-title">{p.label}{d.profile.id === p.id && <span className="small" style={{ color: "var(--orange-hi)" }}> · active</span>}</div>
+                      <div className="item-meta">{p.lastSync ? `${p.lastSync.status}: ${p.lastSync.message} (${new Date(p.lastSync.at).toLocaleString()})` : "Not synced yet"}</div>
+                    </div>
+                    <div className="item-actions">
+                      {p.source === "sensorbio_api" && (
+                        <button className="btn btn-sm" disabled={busy === `sync-${p.id}`} onClick={async () => {
+                          setBusy(`sync-${p.id}`);
+                          try { const r = await api<{ withData: number; sessions: number }>("/api/admin/sync", { method: "POST", body: JSON.stringify({ profileId: p.id, days: 14 }) }); toast({ title: `Synced ${p.id.toUpperCase()}`, body: `${r.withData} of 14 days with measurements, ${r.sessions} sleep sessions.` }); await loadProfiles(); if (d.profile.id === p.id) await reload(); }
+                          catch (e) { toast({ title: "Sync failed", body: `${(e as Error).message} You can retry.`, tone: "bad" }); }
+                          setBusy(null);
+                        }}>{busy === `sync-${p.id}` ? "Syncing…" : "Sync 14 days"}</button>
+                      )}
+                      <button className="btn btn-sm btn-primary" disabled={d.profile.id === p.id || !!busy} onClick={() => select(p.id)}>Use</button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <div className="panel" style={{ display: "grid", gap: 12 }}>
+            <h3 className="h3">Import a Sensor Bio export</h3>
+            <p className="small muted">Daily summary CSV. Names and emails are replaced with private pseudonyms on this server. Calories, averages and “vs baseline” columns are not imported until their definitions are verified.</p>
+            <input type="file" accept=".csv,text/csv" className="input" aria-label="Choose CSV export" onChange={async (e) => { const f = e.target.files?.[0]; if (f) setCsv({ name: f.name, text: await f.text() }); }} />
+            <div className="field" style={{ maxWidth: 260 }}>
+              <label htmlFor="asof">Measurement date for this summary</label>
+              <input id="asof" type="date" className="input" value={asOf} onChange={(e) => setAsOf(e.target.value)} />
+              <span className="hint">The summary has no per-row date. Leave empty to use each row’s Last Sync date.</span>
+            </div>
+            <button className="btn" style={{ justifySelf: "start" }} disabled={!csv || busy === "import"} onClick={async () => {
+              setBusy("import");
+              try { const r = await api<{ rows: number; participants: number; warnings: string[]; ignoredColumns: string[] }>("/api/admin/import", { method: "POST", body: JSON.stringify({ format: "summary_csv", text: csv!.text, asOfDate: asOf || undefined, timeZone: d.settings.timeZone }) }); toast({ title: `Imported ${r.rows} rows for ${r.participants} participants`, body: r.warnings.length ? `${r.warnings.length} warnings.` : `Ignored columns: ${r.ignoredColumns.join(", ") || "none"}.` }); await loadProfiles(); }
+              catch (e) { toast({ title: "Import failed", body: (e as Error).message, tone: "bad" }); }
+              setBusy(null);
+            }}>{busy === "import" ? "Importing…" : `Import ${csv?.name ?? "file"}`}</button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+export default function SettingsPage() {
+  const { data, saveSettings, toast } = useApp();
+  const [s, setS] = useState<UserSettings>(data!.settings);
+  const dirty = JSON.stringify(s) !== JSON.stringify(data!.settings);
+  const save = async () => {
+    if (!settingsValid(s)) return toast({ title: "Check your workout windows", body: "Each window must end after it starts.", tone: "bad" });
+    if (await saveSettings(s)) toast({ title: "Settings saved", body: "Open the planner to recalculate today with the new values." });
+  };
+  return (
+    <div style={{ maxWidth: 820 }}>
+      <h1 className="h1">Settings</h1>
+      <p className="lede">Everything the planner uses about you. Change it any time.</p>
+
+      <section className="section" style={{ marginTop: 36 }} aria-labelledby="sleep-h">
+        <h2 id="sleep-h" className="h2" style={{ marginBottom: 16 }}>Sleep & schedule</h2>
+        <SleepFields s={s} set={setS} />
+      </section>
+      <section className="section" aria-labelledby="act-h">
+        <h2 id="act-h" className="h2" style={{ marginBottom: 16 }}>Activities</h2>
+        <ActivityFields s={s} set={setS} />
+      </section>
+      <section className="section" aria-labelledby="notif-h">
+        <h2 id="notif-h" className="h2" style={{ marginBottom: 16 }}>Sleep reminders</h2>
+        <NotificationPrefFields s={s} set={setS} />
+        <div style={{ marginTop: 20 }}><Notifications /></div>
+      </section>
+      <div style={{ position: "sticky", bottom: 16, marginTop: 24, display: "flex", gap: 12, alignItems: "center", padding: 12, borderRadius: 12, background: dirty ? "var(--ink-3)" : "transparent", border: dirty ? "1px solid var(--line-strong)" : "1px solid transparent", zIndex: 5 }}>
+        <button className="btn btn-primary" onClick={save} disabled={!dirty}>Save settings</button>
+        {dirty && <button className="btn btn-ghost" onClick={() => setS(data!.settings)}>Discard changes</button>}
+        {dirty && <span className="small muted">Unsaved changes</span>}
+      </div>
+      <section className="section" aria-labelledby="data-h">
+        <h2 id="data-h" className="h2" style={{ marginBottom: 16 }}>Data source</h2>
+        <DataSource />
+      </section>
+    </div>
+  );
+}

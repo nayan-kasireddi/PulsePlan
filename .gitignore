@@ -71,3 +71,15 @@ Thumbs.db
 .idea/
 .vscode/
 .claude/settings.local.json
+
+# PulsePlan local state & private data
+.data/
+private/
+imports/
+exports/
+*.identity*.json
+identity-map*.json
+.next/
+next-env.d.ts
+*.tsbuildinfo
+logs/

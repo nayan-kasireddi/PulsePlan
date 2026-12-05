@@ -1,0 +1,172 @@
+"use client";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import type { AcceptedPlan, CheckIn, DailyMetrics, EveningFeedback, FixedEvent, FlexibleActivity, Profile, SleepSession, UserSettings } from "@/lib/types";
+
+export interface PlannerDoc {
+  date: string;
+  wakeTomorrow: number;
+  dayStart: number;
+  fixed: FixedEvent[];
+  flexible: FlexibleActivity[];
+  rejected: string[];
+}
+
+export interface AppData {
+  profile: Profile;
+  access: { isAdmin: boolean; adminConfigured: boolean; sensorBioConfigured: boolean };
+  settings: UserSettings;
+  date: string;
+  metrics: DailyMetrics[];
+  sleep: SleepSession[];
+  lastSync: { at: number; status: string; message: string } | null;
+  planner: PlannerDoc | null;
+  accepted: AcceptedPlan | null;
+  checkIn: CheckIn | null;
+  feedback: EveningFeedback | null;
+  push: { configured: boolean; publicKey: string | null };
+}
+
+export type Toast = { id: number; title: string; body?: string; tone?: "default" | "bad"; actions?: { label: string; onClick: () => void }[]; timeout?: number };
+
+interface Ctx {
+  data: AppData | null;
+  error: string | null;
+  loading: boolean;
+  reload: () => Promise<void>;
+  saveSettings: (s: UserSettings) => Promise<boolean>;
+  savePlanner: (p: PlannerDoc) => void;
+  acceptPlan: (p: PlannerDoc) => Promise<AcceptedPlan | null>;
+  saveCheckIn: (c: Omit<CheckIn, "createdAt">) => Promise<boolean>;
+  saveFeedback: (f: Omit<EveningFeedback, "createdAt">) => Promise<boolean>;
+  toast: (t: Omit<Toast, "id">) => void;
+  toasts: Toast[];
+  dismiss: (id: number) => void;
+  evidenceOpen: boolean;
+  setEvidenceOpen: (v: boolean) => void;
+}
+
+const AppCtx = createContext<Ctx | null>(null);
+
+async function api<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, { ...init, headers: { "content-type": "application/json", ...(init?.headers || {}) }, cache: "no-store" });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error((body as { error?: string }).error || `Request failed (${res.status})`);
+  return body as T;
+}
+
+export function AppProvider({ children }: { children: React.ReactNode }) {
+  const [data, setData] = useState<AppData | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const [evidenceOpen, setEvidenceOpen] = useState(false);
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const dismiss = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
+  const toast = useCallback(
+    (t: Omit<Toast, "id">) => {
+      const id = Date.now() + Math.random();
+      setToasts((list) => [...list.slice(-3), { ...t, id }]);
+      if (t.timeout !== 0) setTimeout(() => dismiss(id), t.timeout ?? 4200);
+    },
+    [dismiss],
+  );
+
+  const reload = useCallback(async () => {
+    try {
+      setError(null);
+      const d = await api<AppData>("/api/state");
+      setData(d);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    reload();
+  }, [reload]);
+
+  const saveSettings = useCallback(
+    async (s: UserSettings) => {
+      try {
+        await api("/api/settings", { method: "PUT", body: JSON.stringify(s) });
+        setData((d) => (d ? { ...d, settings: s } : d));
+        return true;
+      } catch (e) {
+        toast({ title: "Settings not saved", body: (e as Error).message, tone: "bad" });
+        return false;
+      }
+    },
+    [toast],
+  );
+
+  const savePlanner = useCallback(
+    (p: PlannerDoc) => {
+      setData((d) => (d ? { ...d, planner: p } : d));
+      if (saveTimer.current) clearTimeout(saveTimer.current);
+      saveTimer.current = setTimeout(() => {
+        api("/api/planner", { method: "PUT", body: JSON.stringify(p) }).catch((e) => toast({ title: "Planner not saved", body: (e as Error).message, tone: "bad" }));
+      }, 400);
+    },
+    [toast],
+  );
+
+  const acceptPlan = useCallback(
+    async (p: PlannerDoc) => {
+      try {
+        if (saveTimer.current) clearTimeout(saveTimer.current);
+        const r = await api<{ accepted: AcceptedPlan }>("/api/plan/accept", { method: "POST", body: JSON.stringify(p) });
+        setData((d) => (d ? { ...d, planner: p, accepted: r.accepted } : d));
+        return r.accepted;
+      } catch (e) {
+        toast({ title: "Plan not saved", body: (e as Error).message, tone: "bad" });
+        return null;
+      }
+    },
+    [toast],
+  );
+
+  const saveCheckIn = useCallback(
+    async (c: Omit<CheckIn, "createdAt">) => {
+      try {
+        const r = await api<{ checkIn: CheckIn }>("/api/checkin", { method: "PUT", body: JSON.stringify(c) });
+        setData((d) => (d ? { ...d, checkIn: r.checkIn } : d));
+        return true;
+      } catch (e) {
+        toast({ title: "Check-in not saved", body: (e as Error).message, tone: "bad" });
+        return false;
+      }
+    },
+    [toast],
+  );
+
+  const saveFeedback = useCallback(
+    async (f: Omit<EveningFeedback, "createdAt">) => {
+      try {
+        const r = await api<{ feedback: EveningFeedback }>("/api/feedback", { method: "PUT", body: JSON.stringify(f) });
+        setData((d) => (d ? { ...d, feedback: r.feedback } : d));
+        return true;
+      } catch (e) {
+        toast({ title: "Feedback not saved", body: (e as Error).message, tone: "bad" });
+        return false;
+      }
+    },
+    [toast],
+  );
+
+  const value = useMemo(
+    () => ({ data, error, loading, reload, saveSettings, savePlanner, acceptPlan, saveCheckIn, saveFeedback, toast, toasts, dismiss, evidenceOpen, setEvidenceOpen }),
+    [data, error, loading, reload, saveSettings, savePlanner, acceptPlan, saveCheckIn, saveFeedback, toast, toasts, dismiss, evidenceOpen],
+  );
+  return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;
+}
+
+export function useApp() {
+  const c = useContext(AppCtx);
+  if (!c) throw new Error("useApp outside AppProvider");
+  return c;
+}
+
+export { api };
