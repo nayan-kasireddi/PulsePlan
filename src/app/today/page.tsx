@@ -80,8 +80,8 @@ export default function TodayPage() {
     <div ref={root}>
       <header className="today-head" data-reveal>
         <div>
-          <p className="muted small">{d.profile.label} · {isSynthetic ? <Prov kind="synthetic">Synthetic demo data</Prov> : <Prov kind="measured">Sensor Bio</Prov>}</p>
-          <h1 className="h1" style={{ marginTop: 8 }}>{formatDate(today, { weekday: "long" })}<br /><span style={{ color: "var(--ivory-3)" }}>{formatDate(today, { month: "long", day: "numeric" })}</span></h1>
+          <h1 className="h1">{formatDate(today, { weekday: "long" })}<br /><span style={{ color: "var(--ivory-3)" }}>{formatDate(today, { month: "long", day: "numeric" })}</span></h1>
+          <p className="muted small" style={{ marginTop: 10 }}>{d.profile.label} · {isSynthetic ? <Prov kind="synthetic">Synthetic demo data</Prov> : <Prov kind="measured">Sensor Bio</Prov>}</p>
         </div>
         <Link href="/planner?run=1" className="btn btn-primary btn-lg"><Icon name="planner" /> Plan my day</Link>
       </header>

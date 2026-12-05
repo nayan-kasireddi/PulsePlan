@@ -169,8 +169,8 @@ function PlannerInner() {
     <div>
       <header className="today-head" style={{ marginBottom: 28 }}>
         <div>
-          <p className="muted small">{formatDate(date)}</p>
-          <h1 className="h1" style={{ marginTop: 6 }}>Planner</h1>
+          <h1 className="h1">Planner</h1>
+          <p className="muted small" style={{ marginTop: 8 }}>{formatDate(date)} · {settings.timeZone.replace(/_/g, " ")}</p>
           <p className="lede">Add what is fixed and what you would like to fit in. Pulse Plan keeps your commitments and sleep target intact and shows every change it suggests.</p>
         </div>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
