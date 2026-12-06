@@ -9,6 +9,8 @@ from pydantic import BaseModel, Field
 from google import genai
 
 from readiness_engine import calculate_readiness_from_data
+import ml_model
+import advisor
 
 # Shows in Render -> Logs alongside uvicorn's own messages.
 logger = logging.getLogger("uvicorn.error")
@@ -25,7 +27,7 @@ def gemini_model():
 app = FastAPI(
     title="Green Light API",
     description="Wearable biometric intelligence backend",
-    version="1.1.0"
+    version="1.2.0"
 )
 
 
@@ -41,6 +43,13 @@ class ModelFeature(BaseModel):
     missing: bool
 
 
+class HistoryExample(BaseModel):
+    date: str
+    features: list[ModelFeature]
+    label: float = Field(ge=0, le=10)
+    label_source: str = "participant"
+
+
 class ModelRequest(BaseModel):
     schema_version: str
     assessed_at: str
@@ -49,6 +58,19 @@ class ModelRequest(BaseModel):
     participant_id: str
     prediction_target: str
     features: list[ModelFeature]
+    # schema 0.2: the person's own past check-ins, used to personalise the model
+    history: list[HistoryExample] = Field(default_factory=list, max_length=400)
+
+
+class ActivityAdviceRequest(BaseModel):
+    participant_id: str
+    assessment_date: str
+    activity: dict
+    readiness: dict | None = None
+    band: dict = Field(default_factory=dict)
+    survey: dict = Field(default_factory=dict)
+    sleep_plan: dict = Field(default_factory=dict)
+    explain: bool = True
 
 
 class ReadinessCalculationRequest(BaseModel):
@@ -126,6 +148,23 @@ def load_json(filename):
 # --------------------------------------------------
 # GEMINI AI INTERPRETATION
 # --------------------------------------------------
+
+def gemini_text(prompt):
+    """Ask Gemini for text. Raises HTTPException(503/502) when unavailable."""
+    api_key = os.getenv("GEMINI_API_KEY")
+    if not api_key:
+        raise HTTPException(status_code=503, detail="Gemini API key is not configured.")
+    try:
+        response = genai.Client(api_key=api_key).models.generate_content(model=gemini_model(), contents=prompt)
+        if not response.text:
+            raise ValueError("Gemini returned an empty response.")
+        return response.text.strip()
+    except HTTPException:
+        raise
+    except Exception as error:
+        logger.error("Gemini call failed: %s: %s", type(error).__name__, error)
+        raise HTTPException(status_code=502, detail="Gemini interpretation is temporarily unavailable.")
+
 
 def generate_gemini_interpretation(
     readiness_result,
@@ -231,7 +270,7 @@ def home():
     return {
         "name": "Green Light API",
         "status": "running",
-        "version": "1.1.0"
+        "version": "1.2.0"
     }
 
 
@@ -250,25 +289,57 @@ def predict_readiness(
     _: None = Depends(verify_model_token)
 ):
 
-    if payload.schema_version != "0.1-proposed":
+    if payload.schema_version not in {"0.1-proposed", "0.2"}:
         raise HTTPException(
             status_code=422,
             detail="Unsupported model schema version."
         )
 
+    result = ml_model.predict(
+        payload.features,
+        [h.model_dump() for h in payload.history]
+    )
+
     return {
-        "schema_version": "0.1-proposed",
-        "status": "model_pending",
-        "predicted_readiness": None,
-        "model_version": "green-light-v1",
+        "schema_version": payload.schema_version,
+        "status": result["status"],
+        "predicted_readiness": result.get("predicted_readiness"),
+        "model_version": ml_model.MODEL_VERSION,
         "prediction_target": payload.prediction_target,
         "assessed_at": payload.assessed_at,
         "is_fixture": False,
-        "evaluation": None,
-        "message": (
-            "Green Light received the request, but a trained "
-            "readiness model is not deployed yet."
-        )
+        "evaluation": result.get("evaluation"),
+        "message": result.get("message", ""),
+        "stage": result.get("stage"),
+        "labels_used": result.get("labels_used", 0),
+        "label_source": result.get("label_source"),
+        "drivers": result.get("drivers", []),
+    }
+
+
+# --------------------------------------------------
+# ACTIVITY ADVICE (verdict + rested/recovered + Gemini explanation)
+# --------------------------------------------------
+
+@app.post("/activity/advise")
+def activity_advise(
+    payload: ActivityAdviceRequest,
+    _: None = Depends(verify_model_token)
+):
+    data = payload.model_dump()
+    result = advisor.advise(data)
+    explanation, explanation_error = None, None
+    if payload.explain:
+        try:
+            explanation = gemini_text(advisor.explanation_prompt(data, result))
+        except HTTPException as error:
+            explanation_error = error.detail  # the verdict still stands without the AI text
+    return {
+        **result,
+        "explanation": explanation,
+        "explanation_error": explanation_error,
+        "model": gemini_model() if explanation else None,
+        "disclaimer": "Experimental wellness guidance. Not medical advice or a safety check.",
     }
 
 
