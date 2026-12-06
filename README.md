@@ -10,7 +10,7 @@
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178c6?logo=typescript&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-Green%20Light-009688?logo=fastapi&logoColor=white)
 ![Gemini](https://img.shields.io/badge/Gemini-explanations-8e75b2?logo=googlegemini&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-81%20passing-2ea44f)
+![Tests](https://img.shields.io/badge/tests-81%20web%20%2B%2010%20service-2ea44f)
 
 Built for the **Sensor Bio × Silicon Hills biometric hackathon**
 
@@ -29,47 +29,43 @@ around your real commitments.
 
 ## What it does
 
-<table>
-<tr>
-<td width="33%" valign="top">
+![2 h of heavy lifting after 4 h of sleep: Not today, why not, what to do instead, and the recovery plan](docs/screenshots/not-today.jpg)
 
-### 🟢 Should I do it?
-Type an activity, for example *"45 min run after class"*. You get **Yes, go for it** /
-**Maybe, with caution** / **Not today**, with the reasons, and an **easier version** that would get a yes
-(one tap to use it).
+**Should I do it?** Type an activity, for example *"2 hours heavy lifting"*. You get **Yes, go for it** /
+**Maybe, with caution** / **Not today** (or **Not recommended** for sessions far past a healthy length), with a
+**Why not** list and an **In your favour** list. Each reason is a short phrase with its number, tagged Sleep, Body,
+Heart, Model, Check-in, Length or Timing.
 
-</td>
-<td width="33%" valign="top">
+**Do this instead.** If it isn't a yes, you get the first alternative that would be (for example *light, 30 min*).
+One tap swaps it in.
 
-### 🕒 When, and when to sleep
-It finds the **best free time** around your classes and work, keeps hard sessions away from wind-down, and
-**moves tonight's bedtime earlier** after a hard workout so you recover.
+**When, and when to sleep.** It finds the best free time around your classes and work, keeps hard sessions away from
+wind-down, and shows your recovery plan: tonight's bedtime moves earlier and your sleep target goes up after a hard
+workout (rule S5).
 
-</td>
-<td width="33%" valign="top">
+**Heart rate counts.** A resting heart rate well above your usual counts against hard training, and a hard session
+within 2 hours of another gets *"heart rate still up from your run"*.
 
-### 🧠 Learns from you
-Every morning check-in trains a small personal model. It starts from sensible defaults and becomes
-**your** model after 5 check-ins, showing its measured accuracy against guessing your average.
+**Learns from you.** Every morning check-in trains a small personal model. It starts from sensible defaults, becomes
+*your* model after 5 check-ins, and shows its measured accuracy against guessing your average.
 
-</td>
-</tr>
-</table>
-
-**Also:** a day timeline with fixed events that never move, a suggested sleep length from your own nights,
-wind-down and bedtime reminders, trends, and accounts so each participant sees only their own band.
+**Also:** a day plan where fixed events never move, a suggested sleep length from your own nights, wind-down and
+bedtime reminders, trends (metrics with no data are hidden), and accounts so each participant sees only their own band.
 
 ### How you're doing today
 Home shows four views side by side, never blended into one score:
 
+![Rested? and Recovered? from the band, vs your own usual](docs/screenshots/rested-recovered.jpg)
+
 | | Comes from | Example |
 |---|---|---|
-| **Rested?** | Last night's sleep vs your suggested sleep, plus morning sleepiness | *Not rested: slept 5 h 59 min vs your 8 h 45 min target* |
-| **Recovered?** | Sensor Bio recovery score, HRV and resting HR vs your own 7-day usual, soreness | *Recovered: recovery 78/100, HRV −1% vs usual* |
+| **Rested?** | Last night's sleep vs the sleep you need, plus morning sleepiness | *Not rested: sleep 4 h 5 min of 8 h 45 min, sleepiness 8/10* |
+| **Recovered?** | Sensor Bio recovery score, HRV and resting HR vs your own 7-day usual, soreness | *Not recovered: HRV −21%, resting HR +15%: "your body is still under strain"* |
 | **Predicted readiness** | The personal model (Green Light) | *5.4/10, learned from 12 check-ins, off by ±0.4 on average vs ±0.9 guessing your average* |
 | **You said** | Your morning check-in | *7/10 ready to exercise* |
 
-Missing data says **"no data"**. It is never treated as zero and never read as being tired.
+Missing data says **"no data"**. It is never treated as zero and never read as being tired. If last night hasn't
+synced yet, the latest synced night is used and labelled.
 
 ## How a decision is made
 
@@ -83,7 +79,7 @@ flowchart LR
   F --> R
   A[Your activity<br/>kind · intensity · minutes · time] --> R
   R --> G[Gemini<br/>plain-language explanation only]
-  R --> P[Planner<br/>best time · easier version · bedtime S1–S5]
+  R --> P[Planner<br/>best time · do this instead · bedtime S1–S5]
 ```
 
 1. **Facts.** Pulse Plan compares today's sleep, HRV and resting heart rate with *your own* previous 7 days
@@ -130,7 +126,7 @@ flowchart TB
 | Part | Where | Notes |
 |---|---|---|
 | Web app + API | `src/` (Next.js 15, TypeScript 5.9, GSAP, d3) | Deterministic scheduler and sleep rules in `src/lib/`, server-only code in `src/server/` |
-| Model + advice service | branch `feature/green-light-backend`, folder `backend/` (FastAPI) | `ml_model.py` (learning), `advisor.py` (verdict rules), Gemini for explanations |
+| Model + advice service | `backend/` (FastAPI on Render, deployed from branch `feature/green-light-backend`) | `ml_model.py` (learning), `advisor.py` (verdict rules), Gemini for explanations; `python backend/test_ml.py` (10 tests) |
 | Storage | Supabase (production) or Node's built-in SQLite (local) | Check-ins, plans and settings per person; measurements per pseudonymous participant |
 
 ## Privacy and honesty, by design
@@ -191,10 +187,11 @@ See [`docs/DEPLOY.md`](docs/DEPLOY.md).
 
 ```
 src/lib/          pure domain logic: scheduler, sleep rules S1–S5, quick-add parsing, time zones (unit tested)
-src/server/       server-only: storage, Sensor Bio adapter, model adapter + training history, advice, accounts
+src/server/       server-only: storage, Sensor Bio adapter, model adapter + training history, advice, accounts,
+                  demo/synthetic.ts (the two synthetic demo people)
 src/app/          pages (Home, Plan, Trends, Settings, Welcome) and /api routes
 src/components/   UI: Advice card, Quick Add, check-ins, charts, GSAP motion
-backend/          (branch feature/green-light-backend) Green Light FastAPI: ml_model.py, advisor.py
+backend/          Green Light FastAPI: ml_model.py (model), advisor.py (verdict rules), app.py
 docs/             DEMO, MODEL_CONTRACT, PLANNING_RULES, SENSORBIO, DATA_MODEL, DEPLOY
 ```
 </details>
@@ -203,7 +200,7 @@ docs/             DEMO, MODEL_CONTRACT, PLANNING_RULES, SENSORBIO, DATA_MODEL, D
 
 | | |
 |---|---|
-| [`docs/DEMO.md`](docs/DEMO.md) | 2–3 minute live demo script |
+| [`docs/DEMO.md`](docs/DEMO.md) | 2–3 minute live demo script with the two demo people |
 | [`docs/MODEL_CONTRACT.md`](docs/MODEL_CONTRACT.md) | Model and advice API: features, history, response fields |
 | [`docs/PLANNING_RULES.md`](docs/PLANNING_RULES.md) | Every scheduling and sleep rule (S1–S5) |
 | [`docs/SENSORBIO.md`](docs/SENSORBIO.md) | Verified Sensor Bio API usage and mapping |
@@ -211,5 +208,5 @@ docs/             DEMO, MODEL_CONTRACT, PLANNING_RULES, SENSORBIO, DATA_MODEL, D
 | [`docs/DEPLOY.md`](docs/DEPLOY.md) | Vercel + Render + Supabase setup |
 
 <div align="center">
-<sub>Pulse Plan is a planning aid, not a medical device. Activity photos are Unsplash stock, not participants.</sub>
+<sub>Pulse Plan is a planning aid, not a medical device. Activity photos are Unsplash stock, not participants. Screenshots use the synthetic demo people.</sub>
 </div>
