@@ -59,7 +59,7 @@ class ReadinessCalculationRequest(BaseModel):
 class ReadinessInterpretationRequest(BaseModel):
     daily_data: list[dict]
     baseline_data: dict
-    activity: str
+    activity: str = Field(min_length=1, max_length=120)
     duration_minutes: int = Field(gt=0, le=1440)
 
 
@@ -170,14 +170,22 @@ Your responsibilities:
 1. Explain why the user received this verdict.
 2. Explain relevant biometric changes compared with
    their personal baseline.
-3. Explain how sleep and recovery may affect the activity.
-4. Provide practical recommendations.
-5. Suggest recovery actions after the activity.
+3. Provide practical recommendations.
+4. Suggest recovery actions after the activity.
 
 STRICT RULES:
 
 - The official verdict is final. Never change it.
 - Never invent missing biometric measurements.
+- Only talk about the measurements in the readiness results above
+  (heart rate, HRV, respiratory rate, SpO2). No sleep, recovery-score
+  or training-load data was provided: never say the user is rested,
+  recovered, tired or fatigued, and never guess about their sleep.
+- A metric marked "insufficient_data" was not measured: say it is
+  missing, do not describe it.
+- "percentage_change" values are percentages: always write them with
+  a % sign (for example "+3.2%"). Write units: bpm for heart rate,
+  ms for HRV, breaths per minute, % for SpO2.
 - Never diagnose medical conditions.
 - Never claim someone is safe to drive.
 - Do not present estimates as medical facts.
