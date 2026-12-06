@@ -5,7 +5,10 @@ The verdict comes from fixed, explainable rules over separate signals that are e
   - Rested?    last night's sleep vs their target, morning sleepiness
   - Recovered? Sensor Bio recovery score, HRV / resting HR vs their own 7-day usual, soreness
   - Readiness  today's check-in if they gave one, else the learned model's prediction
+  - Heart      resting heart rate vs their usual, and hard workouts earlier today (heart rate
+               stays up for a while after a run or a lift)
   - Demand     activity intensity and length, and how close it ends to bedtime
+Every reason has a short phrase ("short") so the app can list why it's OK and why not.
 Gemini only explains the decision in plain words; it never changes it.
 """
 
@@ -22,7 +25,7 @@ def _num(v):
 
 def _hm(mins):
     mins = int(round(mins))
-    return f"{mins // 60} h {mins % 60:02d} min"
+    return f"{mins} min" if mins < 60 else f"{mins // 60} h {mins % 60:02d} min"
 
 
 def rested_status(band, survey_today):
@@ -30,10 +33,11 @@ def rested_status(band, survey_today):
     target = _num(band.get("sleep_target_minutes")) or 480
     sleepiness = _num((survey_today or {}).get("sleepiness"))
     if asleep is None and sleepiness is None:
-        return {"status": "unknown", "text": "No sleep data from last night."}
+        return {"status": "unknown", "text": "No sleep data from last night.", "short": "No sleep data"}
     if asleep is None:
         level = 2 if sleepiness <= 4 else 1 if sleepiness <= 6 else 0
         text = f"You rated sleepiness {sleepiness:.0f}/10 (no band sleep data)."
+        short = f"{'Not feeling' if level == 2 else 'Feeling'} sleepy ({sleepiness:.0f}/10)"
     else:
         short = target - asleep
         level = 2 if short <= 30 else 1 if short <= 90 else 0
@@ -42,7 +46,10 @@ def rested_status(band, survey_today):
         if sleepiness is not None and sleepiness >= 7:
             level = max(0, level - 1)
             text += f" You feel sleepy ({sleepiness:.0f}/10)."
-    return {"status": ["not_rested", "somewhat", "rested"][level], "text": text}
+        short = ["Short on sleep", "A little short on sleep", "Slept enough"][level] + f": {_hm(asleep)} of {_hm(target)}"
+        if sleepiness is not None and sleepiness >= 7:
+            short += f", feeling sleepy ({sleepiness:.0f}/10)"
+    return {"status": ["not_rested", "somewhat", "rested"][level], "text": text, "short": short}
 
 
 def recovered_status(band, survey_today):
@@ -69,22 +76,24 @@ def recovered_status(band, survey_today):
         parts.append(f"soreness {soreness:.0f}/10")
         level = max(0, (level if level is not None else 2) - 1)
     if level is None:
-        return {"status": "unknown", "text": "No recovery data yet."}
+        return {"status": "unknown", "text": "No recovery data yet.", "short": "No recovery data"}
     note = f" ({band['recovery_note']})" if isinstance(band.get("recovery_note"), str) and rec is not None else ""
-    return {"status": ["not_recovered", "somewhat", "recovered"][level], "text": ", ".join(parts) + note + "."}
+    nums = [p.replace(" vs usual", "").replace("resting HR", "resting heart rate") for p in parts if not p.startswith("Recovery")][:2] or parts[:1]
+    short = ["Body hasn't recovered", "Partly recovered", "Body has recovered"][level] + f" ({', '.join(nums)})"
+    return {"status": ["not_recovered", "somewhat", "recovered"][level], "text": ", ".join(parts) + note + ".", "short": short}
 
 
 def readiness_signal(readiness, survey_today):
     said = _num((survey_today or {}).get("exercise_readiness"))
     if said is not None:
-        return said, "check-in", f"You said {said:.0f}/10 ready this morning."
+        return said, "check-in", f"You said {said:.0f}/10 ready this morning.", f"You said {said:.0f}/10 ready"
     pred = _num((readiness or {}).get("predicted"))
     if pred is not None:
         n = (readiness or {}).get("labels_used") or 0
         kind = "synthetic demo check-ins" if (readiness or {}).get("label_source") == "synthetic" else "your check-ins"
         how = f"learned from {n} {kind}" if n else "starter estimate, learns from your check-ins"
-        return pred, "model", f"Model predicts {pred:.1f}/10 readiness ({how})."
-    return None, None, "No readiness estimate yet."
+        return pred, "model", f"Model predicts {pred:.1f}/10 readiness ({how}).", f"Model expects {pred:.1f}/10 readiness"
+    return None, None, "No readiness estimate yet.", "No readiness estimate"
 
 
 def advise(payload):
@@ -98,34 +107,80 @@ def advise(payload):
 
     rested = rested_status(band, today)
     recovered = recovered_status(band, today)
-    r, r_src, r_text = readiness_signal(payload.get("readiness"), today)
+    r, r_src, r_text, r_short = readiness_signal(payload.get("readiness"), today)
 
     reasons, weak = [], 0.0
     tone = {"rested": "good", "recovered": "good", "somewhat": "warn", "not_rested": "bad", "not_recovered": "bad", "unknown": "neutral"}
-    reasons.append({"text": rested["text"], "tone": tone[rested["status"]], "source": "band"})
-    reasons.append({"text": recovered["text"], "tone": tone[recovered["status"]], "source": "band"})
+    reasons.append({"text": rested["text"], "short": rested["short"], "tone": tone[rested["status"]], "source": "band"})
     weak += {"not_rested": 1.0, "somewhat": 0.5}.get(rested["status"], 0.0)
-    weak += {"not_recovered": 1.0, "somewhat": 0.5}.get(recovered["status"], 0.0)
+    if exercise:  # recovery is about the body; it doesn't decide studying or relaxing
+        reasons.append({"text": recovered["text"], "short": recovered["short"], "tone": tone[recovered["status"]], "source": "band"})
+        weak += {"not_recovered": 1.0, "somewhat": 0.5}.get(recovered["status"], 0.0)
     if r is not None:
-        reasons.append({"text": r_text, "tone": "good" if r >= 7 else "warn" if r >= 5 else "bad", "source": r_src})
+        reasons.append({"text": r_text, "short": r_short, "tone": "good" if r >= 7 else "warn" if r >= 5 else "bad", "source": r_src})
         weak += 1.0 if r < 5 else 0.5 if r < 6.5 else 0.0
     stress = _num((today or {}).get("stress"))
     if stress is not None and stress >= 8:
-        reasons.append({"text": f"High stress today ({stress:.0f}/10).", "tone": "warn", "source": "check-in"})
+        reasons.append({"text": f"High stress today ({stress:.0f}/10).", "short": f"High stress ({stress:.0f}/10)", "tone": "warn", "source": "check-in"})
         weak += 0.5
     soreness = _num((today or {}).get("soreness"))
     energy = _num((survey.get("yesterday_evening") or {}).get("energy"))
     if energy is not None and energy <= 3:
-        reasons.append({"text": f"Low energy last night ({energy:.0f}/10).", "tone": "warn", "source": "check-in"})
+        reasons.append({"text": f"Low energy last night ({energy:.0f}/10).", "short": f"Low energy last night ({energy:.0f}/10)", "tone": "warn", "source": "check-in"})
         weak += 0.5
     before_wind = _num(act.get("minutes_before_winddown"))
 
+    # Heart. Resting heart rate vs their own usual (clearly up = still under strain), and hard
+    # workouts earlier today: heart rate stays up for a while after a run or a lift.
+    rhr, rhr_b = _num(band.get("resting_hr")), _num(band.get("resting_hr_baseline"))
+    rhr_dev = (rhr - rhr_b) / rhr_b * 100 if rhr is not None and rhr_b else None
+    if exercise and rhr_dev is not None:
+        if rhr_dev >= 5:
+            reasons.append({"text": f"Resting heart rate {rhr:.0f} bpm vs your usual {rhr_b:.0f} ({rhr_dev:+.0f}%): your body is still working to recover.",
+                            "short": f"Resting heart rate up {rhr_dev:.0f}% ({rhr:.0f} vs your usual {rhr_b:.0f} bpm)", "tone": "bad" if rhr_dev >= 10 else "warn", "source": "heart"})
+            if rhr_dev >= 10:
+                weak += 0.5  # clearly up: counts on top of "recovered"
+        elif rhr_dev <= 3:
+            reasons.append({"text": f"Resting heart rate {rhr:.0f} bpm, at or below your usual {rhr_b:.0f}.",
+                            "short": f"Resting heart rate normal ({rhr:.0f} bpm)", "tone": "good", "source": "heart"})
+    earlier = None  # (weight, kind, activity, gap)
+    for e in payload.get("earlier_today") or []:
+        if not isinstance(e, dict) or not e.get("exercise") or e.get("intensity") not in ("moderate", "vigorous"):
+            continue
+        gap = _num(e.get("minutes_before_start"))
+        if gap is None or gap < 0:
+            continue
+        both = e.get("intensity") == "vigorous" and intensity == "vigorous"
+        w_kind = (1.0 if both else 0.5, "close") if gap < 120 else (0.5, "second") if both else None
+        if w_kind and (earlier is None or w_kind[0] > earlier[0]):
+            earlier = (w_kind[0], w_kind[1], e, gap)
+    heart_w = 0.0  # applies to moderate / vigorous options only
+    if earlier and exercise:
+        w_, kind, e, gap = earlier
+        name = str(e.get("title") or "your workout")[:40].lower()
+        dur = _hm(_num(e.get("duration_minutes")) or 0)
+        if kind == "close":
+            text = f"Your heart rate is likely still up from your {name} ({dur}), which ends {gap:.0f} min before this. Leave about 2 h between hard sessions."
+            short = f"Heart rate still up from your {name} ({gap:.0f} min before)"
+        else:
+            text = f"This would be your second hard session today, after your {name} ({dur})."
+            short = "Second hard session today"
+        if intensity != "light":
+            reasons.append({"text": text, "short": short, "tone": "bad" if w_ >= 1 else "warn", "source": "heart"})
+        heart_w = w_
+    if exercise and intensity == "light":
+        reasons.append({"text": "Light activity like a walk is easy on your body and can help you recover.", "short": "Light and easy on your body", "tone": "good", "source": "plan"})
+    elif exercise and intensity == "moderate" and duration <= 30:
+        reasons.append({"text": f"A short session ({_hm(duration)}) at an easy pace keeps the load low.", "short": f"Short and easy ({_hm(duration)})", "tone": "good", "source": "plan"})
+
     def decide(level, mins):
-        w = weak + (0.5 if mins >= 90 and level != "light" else 0.0)
-        if not exercise or level == "light":
+        w = weak + (0.5 if mins >= 90 and level != "light" else 0.0) + (heart_w if level != "light" else 0.0)
+        if not exercise:
             v = "caution" if w >= 3 else "yes"
+        elif level == "light":
+            v = "caution" if w >= 4 else "yes"  # an easy walk is fine on most days, even short on sleep
         elif level == "moderate":
-            v = "no" if w >= 2.5 else "caution" if w >= 1 else "yes"
+            v = "no" if w >= 4 else "caution" if w >= 1 else "yes"
         else:
             v = "no" if w >= 2 else "caution" if w >= 0.5 else "yes"
         if exercise:
@@ -144,13 +199,14 @@ def advise(payload):
     long_at, too_long_at, sensible = LENGTH_LIMITS[intensity]
     too_long = exercise and duration > too_long_at
     if too_long:
-        reasons.insert(0, {"text": f"{_hm(duration)} of {intensity} exercise in one session is more than anyone can recover from by tomorrow, and well past a healthy session length.", "tone": "bad", "source": "plan"})
+        reasons.insert(0, {"text": f"{_hm(duration)} of {intensity} exercise in one session is more than anyone can recover from by tomorrow, and well past a healthy session length.",
+                           "short": f"{_hm(duration)} is too long for one session", "tone": "bad", "source": "plan"})
     elif exercise and duration > long_at:
-        reasons.insert(0, {"text": f"{_hm(duration)} is a long {intensity} session, so it needs extra recovery.", "tone": "warn", "source": "plan"})
+        reasons.insert(0, {"text": f"{_hm(duration)} is a long {intensity} session, so it needs extra recovery.", "short": f"Long {intensity} session ({_hm(duration)})", "tone": "warn", "source": "plan"})
     if exercise and soreness is not None and soreness >= 8 and intensity != "light":
-        reasons.append({"text": f"Very sore today ({soreness:.0f}/10).", "tone": "bad", "source": "check-in"})
+        reasons.append({"text": f"Very sore today ({soreness:.0f}/10).", "short": f"Very sore ({soreness:.0f}/10)", "tone": "bad", "source": "check-in"})
     if intensity == "vigorous" and before_wind is not None and before_wind < 90:
-        reasons.append({"text": "It ends close to your wind-down, which can make it harder to fall asleep.", "tone": "warn", "source": "plan"})
+        reasons.append({"text": "It ends close to your wind-down, which can make it harder to fall asleep.", "short": "Ends close to your wind-down", "tone": "warn", "source": "plan"})
 
     # Instead / easier version: the first option that would get a "yes".
     # Too long -> same workout at a sensible length first; otherwise step down the intensity.
@@ -184,7 +240,7 @@ def advise(payload):
         "readiness": {"value": r, "source": r_src},
         "reasons": reasons,
         "adjustment": adjust,
-        "weak_signals": weak,
+        "weak_signals": weak + heart_w,
     }
 
 
@@ -199,7 +255,8 @@ def explanation_prompt(payload, result):
         "rested": result["rested"],
         "recovered": result["recovered"],
         "readiness": result["readiness"],
-        "reasons": [r["text"] for r in result["reasons"]],
+        "reasons_for": [r["text"] for r in result["reasons"] if r["tone"] == "good"],
+        "reasons_against": [r["text"] for r in result["reasons"] if r["tone"] in ("warn", "bad")],
         "adjustment": result["adjustment"],
         "suggested_time": act.get("start_local"),
         "sleep_plan": plan,
@@ -215,6 +272,7 @@ Write at most 110 words, in this order:
 3. What to do: the suggested time{(' (' + act.get('start_local') + ')') if act.get('start_local') else ''},
    any adjustment (the "instead" option), and tonight's bedtime from sleep_plan with its reason.
    If the verdict is "Not recommended", say plainly why (the session length) and recommend the adjustment.
+   If reasons_against mentions heart rate, say it in plain words (heart still working hard / still up).
 
 Rules: never change the verdict; use only the numbers given, with units (h, min, ms, bpm, %, /10);
 no diagnoses or medical claims; no headings or bullet symbols; second person ("you").
