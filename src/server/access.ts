@@ -2,7 +2,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import crypto from "node:crypto";
 import { getProfileRow } from "./db";
-import { DEMO_PROFILE } from "./demo/synthetic";
+import { DEMO_PROFILE, demoProfile } from "./demo/synthetic";
 import { GUEST_COOKIE, SESSION_COOKIE, getAccount, verifySession, type Account } from "./accounts";
 import { appSecret, isBrowserId, safeEqual } from "./secret";
 import type { Profile } from "@/lib/types";
@@ -69,9 +69,13 @@ export async function getSession() {
   const isAdmin = account ? accountAdmin(account) : await verifyAdminToken(jar.get(ADMIN_COOKIE)?.value, uid);
   let profile: Profile = DEMO_PROFILE;
   const requested = jar.get(PROFILE_COOKIE)?.value;
-  if (isAdmin && requested) {
-    // Admins may browse any pseudonymous participant (or the demo) explicitly.
-    if (requested !== DEMO_PROFILE.id) profile = (await getProfileRow(requested)) ?? DEMO_PROFILE;
+  const demoPick = requested ? demoProfile(requested) : null;
+  if (demoPick) {
+    // Anyone may pick one of the synthetic demo personas (Settings → Data source).
+    profile = demoPick;
+  } else if (isAdmin && requested) {
+    // Admins may browse any pseudonymous participant explicitly.
+    profile = (await getProfileRow(requested)) ?? DEMO_PROFILE;
   } else if (account?.profileId) {
     profile = (await getProfileRow(account.profileId)) ?? DEMO_PROFILE;
   }

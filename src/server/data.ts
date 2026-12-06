@@ -1,6 +1,6 @@
 import "server-only";
 import type { DailyMetrics, FlexibleActivity, Profile, SleepSession, UserSettings } from "@/lib/types";
-import { syntheticHistory, DEMO_PROFILE } from "./demo/synthetic";
+import { syntheticHistory, DEMO_PROFILE, isDemoId } from "./demo/synthetic";
 import { getDoc, lastSync, loadDailyMetrics, loadSleepSessions } from "./db";
 import { dedupeSleepSessions, suggestSleep, withActivityExtra, type PlannedLoad, type SleepSuggestion } from "@/lib/sleep";
 import { ACTIVITIES } from "@/lib/activities";
@@ -54,8 +54,8 @@ export function withSleepSuggestion(settings: UserSettings, sleep: SleepSession[
 
 /** Measurements for the selected profile only (never the full roster). */
 export async function getMeasurements(profile: Profile): Promise<{ metrics: DailyMetrics[]; sleep: SleepSession[]; lastSync: Awaited<ReturnType<typeof lastSync>> }> {
-  if (profile.id === DEMO_PROFILE.id) {
-    const h = syntheticHistory(profile.timeZone);
+  if (isDemoId(profile.id)) {
+    const h = syntheticHistory(profile.id, profile.timeZone);
     return { metrics: h.metrics, sleep: dedupeSleepSessions(h.sleep), lastSync: null };
   }
   const [metrics, sleep, last] = await Promise.all([loadDailyMetrics(profile.id), loadSleepSessions(profile.id), lastSync(profile.id)]);

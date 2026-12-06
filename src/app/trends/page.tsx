@@ -23,9 +23,16 @@ const VIEWS: { key: View; label: string }[] = [
 export default function TrendsPage() {
   const { data } = useApp();
   const d = data!;
-  const [view, setView] = useState<View>("sleepDuration");
+  const [picked, setView] = useState<View>("sleepDuration");
   const [table, setTable] = useState(false);
   const dates = useMemo(() => Array.from({ length: 14 }, (_, i) => addDays(d.date, -13 + i)), [d.date]);
+  // Only offer band metrics that have at least one value in these two weeks (e.g. no
+  // recovery / sleep / activity score tabs when the band never reported them). Sleep stays.
+  const views = useMemo(() => VIEWS.filter((v) => {
+    if (v.key === "sleepDuration" || v.key === "sleepTiming") return true;
+    return dates.some((date) => typeof d.metrics.find((x) => x.date === date)?.[v.key as MetricKey] === "number");
+  }), [d.metrics, dates]);
+  const view: View = views.some((v) => v.key === picked) ? picked : "sleepDuration";
 
   const main = (date: string) => d.sleep.find((s) => s.isMainSleep && s.wakeDate === date) ?? null;
 
@@ -92,7 +99,7 @@ export default function TrendsPage() {
       <p className="lede">Your last two weeks. Gaps mean no data that day.</p>
 
       <div className="seg" role="group" aria-label="Metric" style={{ marginTop: 28 }}>
-        {VIEWS.map((v) => <button key={v.key} aria-pressed={view === v.key} onClick={() => setView(v.key)}>{v.label}</button>)}
+        {views.map((v) => <button key={v.key} aria-pressed={view === v.key} onClick={() => setView(v.key)}>{v.label}</button>)}
       </div>
 
       <section className="section" style={{ marginTop: 28 }} aria-labelledby="chart-title">

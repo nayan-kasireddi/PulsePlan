@@ -8,7 +8,8 @@ import { loadModelInputs } from "@/server/model/history";
 import { adviceCacheKey, buildAdviceFacts, requestAdvice } from "@/server/advice";
 import { activitySleepExtra, computeSleepTargets } from "@/lib/sleep";
 import { ACTIVITIES } from "@/lib/activities";
-import { clockLabel, isValidTimeZone, todayIn } from "@/lib/time";
+import { clockLabel, isValidTimeZone, localMinutes, todayIn } from "@/lib/time";
+import { variantOf } from "@/lib/scheduler";
 import type { ActivityAdvice, ActivityKind, CheckIn, FlexibleActivity, ReadinessPrediction } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -48,7 +49,7 @@ export async function POST(req: Request) {
   let prediction = await getDoc<ReadinessPrediction>(uid, profile.id, "model", date);
   if (!prediction) {
     const { extras, history } = await loadModelInputs(uid, profile, date, m.metrics, m.sleep);
-    prediction = await predictReadiness({ participantId: profile.id, date, metrics: m.metrics, sleep: m.sleep, checkIn, timeZone: tz, extras, history, isDemo: profile.id === "demo" });
+    prediction = await predictReadiness({ participantId: profile.id, date, metrics: m.metrics, sleep: m.sleep, checkIn, timeZone: tz, extras, history, isDemo: profile.source === "synthetic_demo" });
     if (prediction.status === "available") await putDoc(uid, profile.id, "model", date, prediction);
   }
 
@@ -73,6 +74,16 @@ export async function POST(req: Request) {
     baseAsleepMins: without.sleepTargetMins,
   };
 
+  // Workouts that end before this one starts: heart rate stays up for a while after a hard session.
+  const startAt = a.start ?? localMinutes(Date.now(), tz);
+  const earlier_today = (planner?.flexible ?? [])
+    .filter((f) => f.id !== a.activityId && f.placedStart != null && ACTIVITIES[f.kind]?.exercise)
+    .map((f) => {
+      const v = variantOf(f);
+      return { title: f.title, intensity: v.intensity, duration_minutes: v.durationMins, exercise: true, minutes_before_start: startAt - (f.placedStart! + v.durationMins) };
+    })
+    .filter((e) => e.minutes_before_start >= 0);
+
   const body = {
     participant_id: profile.id, // pseudonymous only
     assessment_date: date,
@@ -87,6 +98,7 @@ export async function POST(req: Request) {
     },
     readiness: { predicted: prediction.status === "available" ? prediction.predicted_readiness : null, labels_used: prediction.labels_used ?? 0, label_source: prediction.label_source ?? null },
     ...facts,
+    earlier_today,
     sleep_plan: { bedtime_local: clockLabel(t.inBedPos), wind_down_local: clockLabel(t.windDownPos), asleep_minutes: withIt.sleepTargetMins, extra_sleep_minutes: extraMins, reason: bedtime.reason },
   };
 

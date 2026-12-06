@@ -1,131 +1,118 @@
-# Live demo: exact steps and script (≈ 2:30)
+# Live demo: exact steps and script (≈ 2:45)
 
-**The one idea to land:** you type what you want to do, and Pulse Plan uses your own band data and
-check-ins to say **yes / maybe / not today**, finds the time, and moves your bedtime to match.
+**The one idea to land:** you type what you want to do, and Pulse Plan uses your band data and
+check-ins to say **yes / maybe / not today**, explains why, finds the time, and moves your bedtime.
 
-Words in **bold** are the exact buttons and labels on screen. Numbers in `[brackets]` are whatever your
-screen shows on the day: read them off, don't memorise them.
+The walkthrough uses two **synthetic** (made-up, clearly labelled) people so the result is the same
+every time: someone who slept 4 hours, and someone well rested. Words in **bold** are the exact
+buttons and labels on screen.
+
+| Person | Last night | Body | What you'll show |
+|---|---|---|---|
+| **Short on sleep** | 4 h 05 min | HRV −21 %, resting heart rate +15 %, recovery 34/100 | walk = **Yes**, easy jog = **Maybe, with caution**, 2 h heavy lifting = **Not today** |
+| **Well rested** | 8 h 15 min | HRV +4 %, resting heart rate normal, recovery 86/100 | 1 h gym = **Yes**; gym straight after a run = **caution: heart rate still up** |
 
 ---
 
-## Part 1: setup (do this before you're called up)
+## Part 1: setup (before you're called up)
 
-### 30 minutes before
-1. Open the site on the laptop you'll present from. Sign in with **your account** (the one linked to your band).
-2. On **Home**, tap **Morning check-in** and answer honestly. Move **Ready to exercise?**, **Sleepy?**, **Sore?**,
-   **Stressed?**, then save. "You said" now shows a number next to the model's prediction.
-3. Go to **Plan** → **Have to do** → Type **Class**, name it `Class`, today from **2:00 pm to 3:30 pm** → save.
-   Then press **Save and update reminders**. This gives "after class" a real meaning.
-4. Go back to **Home**, type **45 min run after class**, press **Find a time**, and read the verdict.
-   - If it says **Maybe, with caution** or **Not today**, that's your demo activity. 
-   - If it says **Yes, go for it**, try **gym for an hour**. Use whichever gives a caution (it's the better story).
-   - Close the card with the **×**. Don't press **Add to my day** yet.
-5. **Backup tab:** open a private/incognito window → same site → **Explore with demo data** → **Skip intro** →
-   click through setup → **Open my day**. This demo athlete has 12 synthetic check-ins, so its
-   **Predicted readiness** shows the model fully personal, with its accuracy. Leave it open on Home.
+1. Open the site. On the sign-in page choose **Explore with demo data** → **Skip intro** → click through
+   setup → **Open my day**.
+2. Go to **Settings** → **Data source** → **Demo people** → click **Short on sleep** (it shows **In use**).
+3. Go to **Home** and **reload** once. This wakes the model server, which can take up to ~50 s.
+   Wait until **How you're doing today** shows **Not rested** and **Not recovered**.
+4. Rehearse once: type **30 min walk**, **20 min easy jog**, **2 hours heavy lifting** (one at a time, close each
+   card with **×**, don't add them). Then close every card.
+5. Browser zoom about 110 %, notifications off, other tabs closed. Scroll to the top of Home.
 
-### 2 minutes before
-6. In your account tab, **reload Home**. This wakes the model server, which sleeps when idle and can take up to
-   about 50 s. Wait until **How you're doing today** shows its tiles.
-7. Scroll to the very top. Browser zoom about 110%. Turn off notifications. Close every other tab except the backup.
+> The demo people are private to your browser. Anything you add to their day stays in your browser only.
+> To reset, sign out and choose **Explore with demo data** again.
 
 ---
 
 ## Part 2: the script
 
-Each step lists what to **do** first, then what to **say**. About 150 spoken words per minute.
-
 ### 0:00–0:20 · The hook
-**Do:** stay at the top of Home (greeting, **In bed by**, band image).
+**Do:** top of Home.
 
 > "Hi, we're Pulse Plan, a planner backed by your biometrics.
-> Wearables like Sensor Bio give you great numbers: sleep, HRV, resting heart rate, recovery.
-> But at three in the afternoon, the question you actually have is: *should I go for that run tonight,
-> and when should I go to bed after it?* Pulse Plan answers that."
+> Wearables like Sensor Bio give you great numbers: sleep, HRV, resting heart rate.
+> But the question you actually have is: *should I train today, and when should I go to bed after it?*
+> Pulse Plan answers that. For this demo we're using a made-up person who only slept four hours."
 
-### 0:20–0:40 · Bedtime from your own data
-**Do:** point at **In bed by `[9:30 pm]`**, then click **Why this time?** so the reasons open.
+### 0:20–0:50 · How they're doing
+**Do:** scroll to **How you're doing today**. Point at **Rested?**, then **Recovered?**.
 
-> "It starts from one thing I tell it: when I have to wake up.
-> From that and my last week of sleep on the band, it suggests how much sleep I need, `[8 h 45]` here
-> because my recent nights were short, and works back to a bedtime and a wind-down time."
+> "**Rested?** No: four hours of sleep against the eight and three-quarter hours they need.
+> **Recovered?** No. Their HRV is 21 % below their own usual and their resting heart rate is 15 % above it.
+> In plain words: their body is still under strain. Pulse Plan always compares you with *your own* last week,
+> never with other people, and if data is missing it says so instead of guessing."
 
-### 0:40–1:15 · How you're doing today
-**Do:** scroll down to **How you're doing today**. Point at each tile left to right as you say it.
+### 0:50–1:10 · A walk is fine
+**Do:** scroll up to **What do you want to do today?** Type **30 min walk**, press **Enter**, point at the verdict
+and the **Why you can** box.
 
-> "This is today, straight from my band.
-> **Rested?** I slept `[6 hours]` against the `[8 h 45]` I needed, so: `[not rested]`.
-> **Recovered?** My recovery score and HRV are `[right at my usual]`, so: `[recovered]`.
-> Next to that is **Predicted readiness**: our model's guess of how ready I'll feel. It learns from *me*.
-> Every morning check-in is a training example, and it's scored against just guessing my average,
-> so the accuracy is real, not invented.
-> And this is what **I said** this morning.
-> Four separate views. We never blend them into one magic score, and missing data never counts as tired."
+> "So what can they do? A thirty-minute walk: **Yes, go for it**. Light activity is easy on the body and even
+> helps recovery. It still lists what to keep in mind."
 
-### 1:15–1:55 · The main moment: should I do it?
-**Do:** scroll up to **What do you want to do today?** Click the box, type **45 min run after class**
-(or your backup activity), press **Enter**. Wait 2–3 seconds for the card to fill in.
+**Do:** close the card with **×**.
 
-> "Now the core. I just type what I want to do…"
+### 1:10–1:30 · An easy jog: careful
+**Do:** type **20 min easy jog**, **Enter**. Point at **Maybe, with caution** and **Why to be careful**.
 
-**Do:** point at the coloured verdict, then the **Rested? / Recovered?** boxes, then **Best time**, then the
-moon line **Tonight: wind down … in bed by …**.
+> "An easy jog: **Maybe, with caution**. Short and easy is in its favour, but they're short on sleep and their
+> heart rate is up, so it suggests keeping it light."
 
-> "…and it says **`[Maybe, with caution]`**. And it tells me why: I'm short on sleep, my recovery is fine,
-> and the model expects a middling day.
-> It found the **best time** around my class, `[5:15 pm]`.
-> And look at the bottom: **tonight's bedtime moved earlier**, because a hard run means I need about
-> fifteen more minutes of sleep.
-> This paragraph is written by Gemini, but the AI only *explains*. The decision is fixed rules on my own data."
+**Do:** close the card.
 
-### 1:55–2:05 · Easier version
-**Do:** click **Use this** on the **Easier version** box. Wait for the verdict to turn green.
+### 1:30–2:05 · Heavy lifting: not today (the main moment)
+**Do:** type **2 hours heavy lifting**, **Enter**. Point at **Not today**, then each line of **Why not**, then
+**Do this instead**, then **If you still do it, your recovery plan**.
 
-> "It also offers an easier version. One tap… and now it's a **yes**."
+> "Two hours of heavy lifting: **Not today**. And it tells you exactly why: four hours of sleep, a body that
+> hasn't recovered, a resting heart rate fifteen percent above normal, a long hard session, and it would
+> end close to wind-down.
+> Instead it suggests a light thirty-minute session.
+> And if they do it anyway, here's the recovery plan: bed thirty minutes earlier tonight, with more sleep.
+> The AI paragraph explains it in plain words, but the decision is fixed rules on their own data."
 
-### 2:05–2:25 · Into the plan
-**Do:** click **Add to my day**, then scroll down to **Your day**.
+**Do:** click **Use this** on **Do this instead**. The verdict turns green. Click **Add to my day**.
 
-> "Add it, and it's in my day. My class never moves, my sleep never gets cut, and tonight
-> I get a wind-down reminder. Tonight's evening check-in records whether I actually did it,
-> and that feeds the model too."
+> "One tap for the alternative, and it's in their day."
 
-### 2:25–2:40 · Close
-**Do:** scroll back up to the top of Home.
+### 2:05–2:35 · Same activity, rested person
+**Do:** **Settings** → **Demo people** → **Well rested**. Back to **Home**. Type **gym 1 hour**, **Enter**.
 
-> "So: Sensor Bio data in, decisions out. Whether to do it, when to do it, and when to sleep.
-> Rules decide, the model personalises, and AI only explains. That's Pulse Plan. Thank you!"
+> "Now the same kind of workout for someone who slept eight hours and has recovered: **Yes, go for it**,
+> with the reasons in its favour."
 
-### Optional, if you have 20 extra seconds (insert before the close)
-**Do:** switch to the backup window → scroll to **How you're doing today** → point at **Predicted readiness**.
+**Optional (if time):** add a **45 min run** first (**Add to my day**), then ask for **gym 1 hour**:
 
-> "With two weeks of check-ins the model becomes personal. For this person, hours of sleep matter most,
-> and its error is `[±0.4]` points versus `[±0.9]` for just guessing their average."
+> "And heart rate matters during the day too: right after a run your heart rate is still up, so a gym session
+> fifteen minutes later gets a caution."
+
+### 2:35–2:45 · Close
+> "So: Sensor Bio data in, clear decisions out. Whether to do it, why, when, and when to sleep.
+> Rules decide, the model learns from your check-ins, and AI only explains. That's Pulse Plan. Thank you!"
 
 ---
 
-## Part 3: if the verdict on the day is different
+## Part 3: if something goes wrong
 
-| You see | Say instead (step 1:15) |
-|---|---|
-| **Yes, go for it** (and no time to switch) | "…and it says **yes, go for it**: I slept enough, I'm recovered, and the model agrees. Watch what happens if I ask for something harder." Then type **gym for an hour** and continue. |
-| **Not today** | "…and it says **not today**: not rested *and* not recovered. Instead it suggests an easy walk." Then **Use this**. |
-| No **Easier version** box (it was a yes) | Skip the 1:55 step; go straight to **Add to my day**. |
+- **"Waking up" / "taking too long":** say *"the model server is waking up, one second"* and press **Try again**.
+- **No AI paragraph:** carry on. Verdict, reasons and bedtime don't depend on it.
+- **"No free slot left today":** it's late in the day. Type a shorter activity (e.g. **20 min walk**).
+- **Wrong person shown:** check **Settings → Data source**: the person in use says **In use**.
 
-## Part 4: if something goes wrong
+## Part 4: likely judge questions (one-line answers)
 
-- **The card says it's "waking up" or "taking too long":** say *"the model server is waking up, one second"*
-  and press **Try again**. If it fails again, switch to the backup window and do 1:15–2:25 there.
-- **"There's no free slot left today":** it's too late in the day for that activity. Type **20 min yoga** instead,
-  or use the backup window.
-- **No AI paragraph:** carry on. The verdict, reasons and bedtime don't depend on it. Say the same line:
-  *"the AI only explains; the decision is rules on my own data."*
-- **Home tiles missing:** your band may not have synced today. Use the backup window for 0:40–1:15.
-
-## Part 5: likely judge questions (one-line answers)
-
-- **Is this medical advice?** No, it's a planning aid. The verdict is transparent rules on your own data, and every rule is written down in `docs/PLANNING_RULES.md`.
-- **What does the model actually learn?** How *your* band numbers relate to how ready *you* say you feel. It's a Bayesian linear model that starts from sensible defaults, becomes personal after 5 check-ins, and reports its error against guessing your average.
-- **Why not let the AI decide?** Decisions need to be explainable and repeatable. Gemini only rewrites the facts in plain words.
+- **Is this real data?** The demo people are synthetic so the demo is repeatable. Real participants link their own
+  Sensor Bio band with a one-time code and see only their own data.
+- **How does heart rate count?** Sensor Bio gives one resting heart rate per night. We compare it with your own
+  usual, and we also look at workouts earlier in your day: heart rate stays up for a while after a run.
+- **Is this medical advice?** No. It's a planning aid; every rule is written down and tested.
+- **What does the model learn?** How your band numbers relate to how ready *you* say you feel each morning.
+  It starts from sensible defaults, becomes personal after 5 check-ins, and reports its error against
+  guessing your average.
+- **Why not let the AI decide?** Decisions need to be explainable and repeatable. Gemini only explains them.
 - **What data leaves the app?** Only numbers and a pseudonymous id (like `p07`). No names, no emails.
-- **What's next?** More check-ins mean better personal models; weekly training-load planning; phone push reminders.

@@ -84,6 +84,11 @@ function Notifications() {
   );
 }
 
+const DEMO_PERSONAS = [
+  { id: "demo", name: "Well rested", blurb: "About 8 h a night, steady HRV and resting heart rate, recovery 86/100." },
+  { id: "demo-tired", name: "Short on sleep", blurb: "4 h last night after a short week. HRV down, resting heart rate up, recovery 34/100." },
+];
+
 function DataSource() {
   const { data, reload, toast } = useApp();
   const d = data!;
@@ -111,7 +116,7 @@ function DataSource() {
 
   const select = async (id: string) => {
     setBusy(`sel-${id}`);
-    try { await api("/api/profile", { method: "POST", body: JSON.stringify({ profileId: id }) }); await reload(); const p = profiles.find((x) => x.id === id); toast({ title: `Switched to ${id === "demo" ? "the synthetic demo" : p ? who(p) : id.toUpperCase()}` }); }
+    try { await api("/api/profile", { method: "POST", body: JSON.stringify({ profileId: id }) }); await reload(); const p = profiles.find((x) => x.id === id); const persona = DEMO_PERSONAS.find((x) => x.id === id); toast({ title: `Switched to ${persona ? `the ${persona.name.toLowerCase()} demo person` : id === "mine" ? "your band" : p ? who(p) : id.toUpperCase()}` }); }
     catch (e) { toast({ title: "Could not switch profile", body: (e as Error).message, tone: "bad" }); }
     setBusy(null);
   };
@@ -122,9 +127,32 @@ function DataSource() {
         <BandStatusLine d={d} />
         {d.profile.source === "synthetic_demo" ? <Prov kind="synthetic">Synthetic demo data</Prov> : <Prov kind="measured">{SOURCE_LABEL[d.profile.source]}</Prov>}
       </div>
+      <div className="persona-pick" role="group" aria-labelledby="persona-h">
+        <div>
+          <h3 id="persona-h" className="h3">Demo people</h3>
+          <p className="small muted">Made-up (synthetic) data for showing how Pulse Plan reacts. Not real people.</p>
+        </div>
+        <div className="persona-grid">
+          {DEMO_PERSONAS.map((p) => {
+            const on = d.profile.id === p.id;
+            return (
+              <button key={p.id} className="persona" aria-pressed={on} disabled={busy === `sel-${p.id}`} onClick={() => !on && select(p.id)}>
+                <span className="persona-name">{p.name}{on && <span className="persona-on">In use</span>}</span>
+                <span className="small muted">{p.blurb}</span>
+              </button>
+            );
+          })}
+          {d.account?.linked && d.profile.source === "synthetic_demo" && (
+            <button className="persona" onClick={() => select("mine")} disabled={busy === "sel-mine"}>
+              <span className="persona-name">My band</span>
+              <span className="small muted">Go back to your own Sensor Bio data.</span>
+            </button>
+          )}
+        </div>
+      </div>
       {!d.access.isAdmin ? (
         <>
-          <p className="small muted">Real participant data is kept behind a local admin passcode. Visitors can only see the synthetic demo.</p>
+          <p className="small muted">Real participant data is kept behind a local admin passcode.</p>
           {d.access.adminConfigured ? (
             <form className="row" onSubmit={async (e) => {
               e.preventDefault(); setErr(null); setBusy("unlock");
@@ -146,7 +174,6 @@ function DataSource() {
       ) : (
         <>
           <div className="row">
-            <button className="btn btn-sm" onClick={() => select("demo")} disabled={d.profile.id === "demo"}>Use synthetic demo</button>
             <button className="btn btn-sm" disabled={!d.access.sensorBioConfigured || busy === "roster"} onClick={async () => {
               setBusy("roster");
               try { const r = await api<{ count: number }>(`/api/admin/roster?tz=${encodeURIComponent(d.settings.timeZone)}`, { method: "POST" }); toast({ title: `Roster refreshed: ${r.count} participants` }); await loadProfiles(); }

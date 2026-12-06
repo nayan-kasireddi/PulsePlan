@@ -45,7 +45,8 @@ export function syntheticLabels(metrics: DailyMetrics[], sleep: SleepSession[], 
     const night = sleep.find((s) => s.isMainSleep && s.wakeDate === m.date);
     const asleep = night?.asleepMins ?? 420;
     const wobble = ((m.date.split("-").reduce((a, b) => a * 31 + Number(b), 7) % 7) - 3) / 3; // −1…+1, fixed per date
-    const label = 0.5 + 0.07 * m.recoveryScore + (asleep - 400) / 45 + wobble * 0.6;
+    // Readiness ≈ 3 + recovery and sleep effects; a 4 h night lands around 2/10, a good night around 8/10.
+    const label = 3 + 0.05 * m.recoveryScore + (asleep - 420) / 60 + wobble * 0.6;
     out.push({ date: m.date, label: Math.max(0, Math.min(10, Math.round(label))) });
   }
   return out;

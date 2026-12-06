@@ -10,7 +10,7 @@
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178c6?logo=typescript&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-Green%20Light-009688?logo=fastapi&logoColor=white)
 ![Gemini](https://img.shields.io/badge/Gemini-explanations-8e75b2?logo=googlegemini&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-75%20passing-2ea44f)
+![Tests](https://img.shields.io/badge/tests-81%20passing-2ea44f)
 
 Built for the **Sensor Bio × Silicon Hills biometric hackathon**
 
@@ -93,7 +93,8 @@ flowchart LR
    what fits you (`w = (XᵀX + Λ)⁻¹(Xᵀy + Λw₀)`). Accuracy is measured with leave-one-out on your own check-ins
    and shown next to a "guess your average" baseline. Nothing is invented.
 3. **Verdict.** Fixed, readable rules add up weak signals (not rested, not recovered, low readiness, high
-   stress, low energy last night). Harder and longer activities need fewer of them to get a caution or a no.
+   stress, low energy last night, resting heart rate clearly above your usual, a hard workout that ended
+   less than 2 h ago). Harder and longer activities need fewer of them to get a caution or a no.
    Hard sessions that end close to wind-down get a caution, and very long sessions (e.g. 5 h of gym) are
    **Not recommended** whoever you are, with a sensible alternative.
 4. **Plan.** The scheduler finds the best free slot without moving fixed events or cutting sleep. Rule **S5**
@@ -152,9 +153,11 @@ cp .env.example .env.local   # fill in values (see below)
 npm run dev                  # http://localhost:3000
 ```
 
-`npm test` (75 tests) · `npm run typecheck` · `npm run build && npm start`
+`npm test` (81 tests) · `npm run typecheck` · `npm run build && npm start`
 
-The app works with no credentials: choose **Explore with demo data** for a clearly labelled synthetic athlete.
+The app works with no credentials: choose **Explore with demo data**, then pick a synthetic person in
+**Settings → Data source**: **Well rested** (about 8 h a night, recovered) or **Short on sleep** (4 h last
+night, HRV down, resting heart rate up). Both are clearly labelled synthetic.
 
 <details>
 <summary><b>Environment variables</b> (server-only, never <code>NEXT_PUBLIC_</code>)</summary>

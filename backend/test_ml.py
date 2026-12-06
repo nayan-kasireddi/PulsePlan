@@ -107,6 +107,51 @@ def test_latest_synced_note():
     assert "(latest synced night)" in r["rested"]["text"] and "(yesterday's score)" in r["recovered"]["text"], r
 
 
+TIRED_BAND = {"asleep_minutes_last_night": 245, "sleep_target_minutes": 555, "recovery_score": 34,
+              "hrv": 47, "hrv_baseline": 61, "resting_hr": 62, "resting_hr_baseline": 54.4}
+
+
+def ask(title, intensity, mins, band, pred, earlier=None):
+    return advisor.advise({"activity": {"title": title, "intensity": intensity, "duration_minutes": mins, "exercise": True},
+                           "band": dict(band), "readiness": {"predicted": pred}, "survey": {}, "earlier_today": earlier or []})
+
+
+def test_demo_personas():
+    # Short on sleep (4 h 05, HRV down, resting HR up): a walk is fine, an easy jog is a caution,
+    # heavy lifting for 2 h is not today, with an easy alternative.
+    walk = ask("Walk", "light", 30, TIRED_BAND, 3.6)
+    jog = ask("Easy jog", "moderate", 30, TIRED_BAND, 3.6)
+    lift = ask("Heavy lifting", "vigorous", 120, TIRED_BAND, 3.6)
+    assert walk["verdict"] == "yes", walk
+    assert jog["verdict"] == "caution", jog
+    assert lift["verdict"] == "no" and lift["adjustment"]["intensity"] == "light", lift
+    assert any(r["source"] == "heart" and r["tone"] == "bad" for r in lift["reasons"]), lift["reasons"]
+    assert all(r.get("short") for r in lift["reasons"]), lift["reasons"]
+    # Well rested: a 1 h lift is a yes, with reasons in its favour.
+    fresh = {"asleep_minutes_last_night": 495, "sleep_target_minutes": 480, "recovery_score": 86, "hrv": 70, "hrv_baseline": 66, "resting_hr": 51, "resting_hr_baseline": 52}
+    ok = ask("Heavy lifting", "vigorous", 60, fresh, 7.9)
+    assert ok["verdict"] == "yes" and sum(r["tone"] == "good" for r in ok["reasons"]) >= 3, ok
+
+
+def test_app_accepts_earlier_today():
+    import app
+    req = app.ActivityAdviceRequest(participant_id="p00", assessment_date="2026-12-06", activity={"title": "Gym"},
+                                    earlier_today=[{"title": "Run", "intensity": "vigorous", "minutes_before_start": 10}])
+    assert req.model_dump()["earlier_today"][0]["title"] == "Run"
+
+
+def test_heart_rate_after_earlier_workout():
+    fresh = {"asleep_minutes_last_night": 495, "sleep_target_minutes": 480, "recovery_score": 86}
+    run = [{"title": "Run", "intensity": "vigorous", "duration_minutes": 45, "exercise": True, "minutes_before_start": 30}]
+    r = ask("Gym", "vigorous", 60, fresh, 8, run)
+    assert r["verdict"] == "caution" and any("heart rate is likely still up" in x["text"] for x in r["reasons"]), r
+    later = [dict(run[0], minutes_before_start=300)]
+    r2 = ask("Gym", "vigorous", 60, fresh, 8, later)
+    assert any(x["short"] == "Second hard session today" for x in r2["reasons"]), r2
+    walk = ask("Walk", "light", 30, fresh, 8, run)
+    assert walk["verdict"] == "yes", walk  # a walk right after a run is fine
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

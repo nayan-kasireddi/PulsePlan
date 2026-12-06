@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import type { ActivityAdvice, ActivityKind, Condition, Intensity } from "@/lib/types";
+import type { ActivityAdvice, ActivityKind, Condition, ConditionDetails, Intensity } from "@/lib/types";
 import { clockLabel, durationLabel } from "@/lib/time";
 import { Icon } from "./Icon";
 
@@ -30,12 +30,56 @@ const COND_LABEL: Record<string, string> = {
 export const condTone = (c: Condition) => (c.status === "rested" || c.status === "recovered" ? "good" : c.status === "somewhat" ? "warn" : c.status === "unknown" ? "neutral" : "bad");
 export const condLabel = (c: Condition, what: "rested" | "recovered") => (c.status === "somewhat" ? (what === "rested" ? "Partly rested" : "Partly recovered") : COND_LABEL[c.status]);
 
-export function ConditionChip({ what, c }: { what: "rested" | "recovered"; c: Condition }) {
+/** Rested? / Recovered? as a few labelled numbers and one plain sentence (Home). */
+export function ConditionTile({ what, c, details, source }: { what: "rested" | "recovered"; c: Condition; details?: ConditionDetails; source: React.ReactNode }) {
+  const d = details?.[what];
+  const meaning = what === "recovered" ? details?.recovered.meaning : null;
   return (
-    <div className="adv-cond" data-tone={condTone(c)}>
-      <span className="adv-cond-cap">{what === "rested" ? "Rested?" : "Recovered?"}</span>
-      <b>{condLabel(c, what)}</b>
-      <span className="adv-cond-txt">{c.text}</span>
+    <div className="tile cond-tile" data-tone={condTone(c)}>
+      <div className="tile-head"><span className="tile-label">{what === "rested" ? "Rested?" : "Recovered?"}</span>{source}</div>
+      <div className="tile-word">{condLabel(c, what)}</div>
+      {d && d.facts.length > 0 ? (
+        <dl className="cond-facts">
+          {d.facts.map((f) => (
+            <div key={f.label} className="cond-fact" data-tone={f.tone}>
+              <dt>{f.label}</dt>
+              <dd>
+                <b className="num">{f.value}</b>
+                {f.meter != null && <span className="cond-meter" aria-hidden><i style={{ width: `${Math.round(f.meter * 100)}%` }} /></span>}
+                {f.detail && <span className="cond-detail">{f.detail}</span>}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      ) : (
+        <span className="tiny muted">{c.text}</span>
+      )}
+      {meaning && <p className="cond-meaning">{meaning}</p>}
+      {d?.note && <span className="tiny muted">{d.note}</span>}
+    </div>
+  );
+}
+
+type Reason = ActivityAdvice["reasons"][number];
+const reasonTag = (r: Reason) =>
+  r.source === "heart" ? "Heart" : r.source === "model" ? "Model" : r.source === "check-in" ? "Check-in"
+  : r.source === "band" ? (/^(Slept|You rated|No sleep|Short on sleep|A little short|Feeling|Not feeling)/.test(r.short ?? r.text) ? "Sleep" : "Body")
+  : r.text.includes("wind-down") ? "Timing" : r.tone === "good" ? "Activity" : "Length";
+
+function WhyList({ title, items, kind, soft = false }: { title: string; items: Reason[]; kind: "for" | "against"; soft?: boolean }) {
+  if (items.length === 0) return null;
+  return (
+    <div className="why-col" data-kind={soft ? "note" : kind}>
+      <span className="why-cap">{title}</span>
+      <ul>
+        {items.map((r) => (
+          <li key={r.text} data-tone={soft ? "warn" : r.tone}>
+            <span className="why-ic" aria-hidden><Icon name={kind === "for" ? "check" : r.tone === "bad" && !soft ? "close" : "info"} size={14} /></span>
+            <span className="why-txt">{r.short ?? r.text}</span>
+            <span className="why-tag">{reasonTag(r)}</span>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -114,7 +158,9 @@ export function Advice({ req, onUseEasier, onVerdict }: { req: AdviceRequest; on
   }
 
   const v = VERDICT[advice.verdict];
-  const others = advice.reasons.filter((r) => r.source !== "band");
+  const pros = advice.reasons.filter((r) => r.tone === "good");
+  const cons = advice.reasons.filter((r) => r.tone === "warn" || r.tone === "bad").sort((a, b) => (a.tone === b.tone ? 0 : a.tone === "bad" ? -1 : 1));
+  const unknown = advice.reasons.filter((r) => r.tone === "neutral");
   const b = advice.bedtime;
   return (
     <div className="adv" aria-live="polite">
@@ -124,23 +170,20 @@ export function Advice({ req, onUseEasier, onVerdict }: { req: AdviceRequest; on
         <span className="adv-sub">Should you do it today?</span>
       </div>
 
-      {(advice.rested || advice.recovered) && (
-        <div className="adv-conds" data-pop>
-          {advice.rested && <ConditionChip what="rested" c={advice.rested} />}
-          {advice.recovered && <ConditionChip what="recovered" c={advice.recovered} />}
-        </div>
-      )}
-
-      {others.length > 0 && (
-        <ul className="adv-reasons" data-pop>
-          {others.map((r) => (
-            <li key={r.text} data-tone={r.tone}>
-              <span className="adv-src">{r.source === "model" ? "Model" : r.source === "check-in" ? "Check-in" : r.text.includes("wind-down") ? "Timing" : "Length"}</span>
-              {r.text}
-            </li>
-          ))}
-        </ul>
-      )}
+      <div className="adv-why" data-pop>
+        {advice.verdict === "yes" ? (
+          <>
+            <WhyList title="Why you can" items={pros} kind="for" />
+            <WhyList title="Keep in mind" items={cons} kind="against" soft />
+          </>
+        ) : (
+          <>
+            <WhyList title={advice.verdict === "no" ? "Why not" : "Why to be careful"} items={cons} kind="against" />
+            <WhyList title="In your favour" items={pros} kind="for" />
+          </>
+        )}
+      </div>
+      {unknown.length > 0 && <p className="tiny muted">Not known yet: {unknown.map((r) => (r.short ?? r.text).replace(/\.$/, "")).join(" · ")}. Missing data never counts against you.</p>}
 
       {advice.adjustment && (
         <div className="adv-adjust" data-pop>

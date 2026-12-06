@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import type { ActivityAdvice, CheckIn, Condition, DailyMetrics, EveningFeedback, Profile, SleepSession, TodayCondition, UserSettings } from "@/lib/types";
 import { addDays } from "@/lib/time";
 import { suggestSleep } from "@/lib/sleep";
+import { conditionDetails } from "@/lib/condition";
 import { getDoc } from "./db";
 
 /**
@@ -93,7 +94,7 @@ function condition(v: unknown): Condition | null {
   const r = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
   const status = STATUSES.find((s) => s === r.status);
   const text = str(r.text, 200);
-  return status && text ? { status, text } : null;
+  return status && text ? { status, text, short: str(r.short, 120) } : null;
 }
 
 async function post(path: string, body: unknown): Promise<{ ok: true; json: unknown } | { ok: false; message: string }> {
@@ -128,7 +129,7 @@ export async function requestCondition(participantId: string, date: string, fact
   const j = (r.json ?? {}) as Record<string, unknown>;
   const rested = condition(j.rested);
   const recovered = condition(j.recovered);
-  return rested && recovered ? { rested, recovered } : null;
+  return rested && recovered ? { rested, recovered, details: conditionDetails(facts) } : null;
 }
 
 export interface AdviceActivity {
@@ -154,7 +155,7 @@ export function parseAdvice(j: unknown, extra: Pick<ActivityAdvice, "bedtime">):
   const val = typeof rd.value === "number" && Number.isFinite(rd.value) && rd.value >= 0 && rd.value <= 10 ? Math.round(rd.value * 10) / 10 : null;
   const reasons = (Array.isArray(r.reasons) ? r.reasons : [])
     .map((x) => (x && typeof x === "object" ? (x as Record<string, unknown>) : {}))
-    .map((x) => ({ text: str(x.text, 240), tone: (["good", "warn", "bad", "neutral"] as const).find((t) => t === x.tone) ?? "neutral", source: str(x.source, 30) ?? "" }))
+    .map((x) => ({ text: str(x.text, 240), short: str(x.short, 120), tone: (["good", "warn", "bad", "neutral"] as const).find((t) => t === x.tone) ?? "neutral", source: str(x.source, 30) ?? "" }))
     .filter((x): x is ActivityAdvice["reasons"][number] => !!x.text)
     .slice(0, 8);
   const a = (r.adjustment && typeof r.adjustment === "object" ? r.adjustment : null) as Record<string, unknown> | null;
@@ -177,7 +178,7 @@ export function parseAdvice(j: unknown, extra: Pick<ActivityAdvice, "bedtime">):
   };
 }
 
-export async function requestAdvice(body: { participant_id: string; assessment_date: string; activity: AdviceActivity; readiness: { predicted: number | null; labels_used: number; label_source: string | null }; sleep_plan: Record<string, unknown>; explain: boolean } & AdviceFacts, bedtime: ActivityAdvice["bedtime"]): Promise<ActivityAdvice> {
+export async function requestAdvice(body: { participant_id: string; assessment_date: string; activity: AdviceActivity; earlier_today: { title: string; intensity: string; duration_minutes: number; exercise: boolean; minutes_before_start: number }[]; readiness: { predicted: number | null; labels_used: number; label_source: string | null }; sleep_plan: Record<string, unknown>; explain: boolean } & AdviceFacts, bedtime: ActivityAdvice["bedtime"]): Promise<ActivityAdvice> {
   const r = await post("/activity/advise", body);
   if (!r.ok) {
     const notConfigured = r.message === "not_configured";

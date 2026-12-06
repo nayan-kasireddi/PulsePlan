@@ -70,6 +70,8 @@ class ActivityAdviceRequest(BaseModel):
     band: dict = Field(default_factory=dict)
     survey: dict = Field(default_factory=dict)
     sleep_plan: dict = Field(default_factory=dict)
+    # Workouts that end before this one starts (heart rate stays up for a while after them)
+    earlier_today: list[dict] = Field(default_factory=list, max_length=20)
     explain: bool = True
 
 

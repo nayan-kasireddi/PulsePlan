@@ -277,12 +277,29 @@ export interface Condition {
   status: ConditionStatus;
   /** The measured facts behind the status, e.g. "Slept 6 h 40 min vs your 8 h 00 min target." */
   text: string;
+  /** Short phrase for "why / why not" lists, e.g. "Short on sleep: 4 h 05 min of 9 h 15 min". */
+  short?: string | null;
+}
+
+/** One measured number, laid out for scanning: label, value, what it's compared with. */
+export interface ConditionFact {
+  label: string;
+  value: string;
+  detail: string | null;
+  tone: "good" | "warn" | "bad" | "neutral";
+  /** 0–1 for a small meter (sleep vs target), else null. */
+  meter?: number | null;
+}
+export interface ConditionDetails {
+  rested: { facts: ConditionFact[]; note: string | null };
+  recovered: { facts: ConditionFact[]; note: string | null; meaning: string | null };
 }
 
 /** Today's rested / recovered read-out (Green Light rules over band data + check-ins). */
 export interface TodayCondition {
   rested: Condition;
   recovered: Condition;
+  details?: ConditionDetails;
 }
 
 /**
@@ -296,7 +313,7 @@ export interface ActivityAdvice {
   rested: Condition | null;
   recovered: Condition | null;
   readiness: { value: number | null; source: "check-in" | "model" | null } | null;
-  reasons: { text: string; tone: "good" | "warn" | "bad" | "neutral"; source: string }[];
+  reasons: { text: string; short: string | null; tone: "good" | "warn" | "bad" | "neutral"; source: string }[];
   adjustment: { intensity: Intensity; duration_minutes: number; text: string } | null;
   explanation: string | null;
   model: string | null;

@@ -26,7 +26,7 @@ export async function GET(req: Request) {
   const { extras, history } = await loadModelInputs(uid, profile, date, m.metrics, m.sleep);
   const facts = await buildAdviceFacts(uid, profile, date, m, settings, checkIn);
   const [prediction, condition] = await Promise.all([
-    predictReadiness({ participantId: profile.id, date, metrics: m.metrics, sleep: m.sleep, checkIn, timeZone: tz, extras, history, isDemo: profile.id === "demo" }),
+    predictReadiness({ participantId: profile.id, date, metrics: m.metrics, sleep: m.sleep, checkIn, timeZone: tz, extras, history, isDemo: profile.source === "synthetic_demo" }),
     requestCondition(profile.id, date, facts),
   ]);
   // Activity advice reuses today's prediction instead of asking the model again.

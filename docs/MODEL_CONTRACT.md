@@ -137,6 +137,21 @@ today isn't synced yet, Pulse Plan sends the latest synced night / day (yesterda
 endpoint with `explain: false` (no Gemini cost). Per-person (25/day) and global (600/day) caps
 on AI explanations; identical requests on the same day are served from cache.
 
+**Heart rate.** Sensor Bio gives Pulse Plan one resting heart rate per night (no live heart rate),
+so heart rate counts in two ways: resting HR vs the person's own 7-day usual (≥ +5 % is listed as
+a reason, ≥ +10 % also counts as a warning sign on top of "recovered"), and `earlier_today[]`:
+workouts in today's plan that end before this one starts
+(`{title, intensity, duration_minutes, exercise, minutes_before_start}`). A moderate or vigorous
+workout ending under 2 h before another hard one adds a warning ("heart rate still up from your
+run"); a second vigorous session the same day adds a smaller one. Light activities are never
+held back by it.
+
+**Reasons for and against.** Every reason has `text` (full) and `short` (a phrase with the key
+number), plus `tone` (`good` / `warn` / `bad` / `neutral`) and `source` (`band`, `heart`, `model`,
+`check-in`, `plan`). The app lists them as "Why you can" / "Why not". Thresholds (weak signals):
+light activity is a caution only at ≥ 4; moderate is a caution at ≥ 1 and a no at ≥ 4; vigorous is
+a caution at ≥ 0.5 and a no at ≥ 2.
+
 Each doc carries `writtenBy`: use only `"participant"` (the linked person's own account) as labels.
 `"admin"` means an admin entered it while viewing that participant (testing) and `"demo"` is the
 synthetic profile; exclude both. Docs saved before this field existed have no `writtenBy`: treat a

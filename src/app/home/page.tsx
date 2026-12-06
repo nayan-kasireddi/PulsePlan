@@ -11,7 +11,7 @@ import { gsap, useGSAP } from "@/components/motion";
 import { CheckInSheet, dueCheckIn, type CheckInKind } from "@/components/CheckIns";
 import { QuickAdd } from "@/components/QuickAdd";
 import { useReadinessModel } from "@/components/useModel";
-import { condLabel, condTone } from "@/components/Advice";
+import { ConditionTile } from "@/components/Advice";
 import { coverage, freshnessLabel, lastMainSleep } from "@/lib/derive";
 import { evaluateCurrent } from "@/lib/scheduler";
 import { emptyDoc } from "@/lib/plannerDoc";
@@ -53,7 +53,7 @@ export default function HomePage() {
   const { data, setEvidenceOpen } = useApp();
   const root = useRef<HTMLDivElement>(null);
   const [sheet, setSheet] = useState<CheckInKind | null>(null);
-  const { prediction, loading: modelLoading } = useReadinessModel(`${data!.date}:${data!.checkIn?.createdAt ?? 0}:${data!.feedback?.createdAt ?? 0}`);
+  const { prediction, loading: modelLoading } = useReadinessModel(`${data!.profile.id}:${data!.date}:${data!.lastSync?.at ?? 0}:${data!.checkIn?.createdAt ?? 0}:${data!.feedback?.createdAt ?? 0}`);
   const now = useNow();
   useGSAP(() => {
     const mm = gsap.matchMedia();
@@ -254,20 +254,8 @@ export default function HomePage() {
         </div>
         <div className="ready-grid" data-count={readyTiles}>
           {modelLoading && <div className="tile tile-wait"><span className="adv-spin" aria-hidden /> <span className="small muted">Reading your sleep, recovery and check-ins…</span></div>}
-          {rested && (
-            <div className="tile" data-tone={condTone(rested)}>
-              <div className="tile-head"><span className="tile-label">Rested?</span><Prov kind="measured">Sleep</Prov></div>
-              <div className="tile-word">{condLabel(rested, "rested")}</div>
-              <span className="tiny muted">{rested.text}</span>
-            </div>
-          )}
-          {recovered && (
-            <div className="tile" data-tone={condTone(recovered)}>
-              <div className="tile-head"><span className="tile-label">Recovered?</span><Prov kind="measured">Sensor Bio</Prov></div>
-              <div className="tile-word">{condLabel(recovered, "recovered")}</div>
-              <span className="tiny muted">{recovered.text}</span>
-            </div>
-          )}
+          {rested && <ConditionTile what="rested" c={rested} details={cond?.details} source={<Prov kind="measured">Sleep</Prov>} />}
+          {recovered && <ConditionTile what="recovered" c={recovered} details={cond?.details} source={<Prov kind="measured">Sensor Bio</Prov>} />}
           {predicted != null && prediction && (
             <div className="tile">
               <div className="tile-head"><span className="tile-label">Predicted readiness</span><Prov kind="model">{prediction.label_source === "synthetic" ? "Model · synthetic" : "Model"}</Prov></div>

@@ -33,7 +33,7 @@ export interface ParsedActivity {
   durationFromText: boolean;
   window: TimeWindow | null;
   windowLabel: string | null;
-  /** Set when the person picks an easier version; otherwise the activity's default intensity. */
+  /** From words like "easy jog" / "heavy lifting", or when the person picks an easier version; otherwise the activity's default. */
   intensity?: Intensity;
 }
 
@@ -58,6 +58,15 @@ function parseDuration(t: string): number | null {
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
+const STEP: Intensity[] = ["light", "moderate", "vigorous"];
+/** "easy jog", "light run" → one step easier; "heavy lifting", "hard run" → vigorous. Else null (activity default). */
+function parseIntensity(t: string, kind: ActivityKind): Intensity | null {
+  const def = ACTIVITIES[kind].defaultIntensity;
+  if (/\b(hard|heavy|intense|max|tempo|sprints?|hiit|interval(s)?)\b/i.test(t)) return ACTIVITIES[kind].exercise ? "vigorous" : null;
+  const easy = /\b(easy|light|gentle|slow|relaxed|recovery)\b/i.test(t) || (kind === "running" && /\bjog(ging)?\b/i.test(t));
+  return easy && def !== "light" ? STEP[STEP.indexOf(def) - 1] : null;
+}
+
 export function parseActivity(text: string, settings: UserSettings): ParsedActivity | null {
   const t = text.trim().replace(/\s+/g, " ").slice(0, 80);
   if (!t) return null;
@@ -77,7 +86,8 @@ export function parseActivity(text: string, settings: UserSettings): ParsedActiv
     .replace(/^[,.\-–]+|[,.\-–]+$/g, "")
     .trim();
   if (!title || title.length < 2) title = ACTIVITIES[kind].label;
-  return { kind, title: cap(title).slice(0, 60), durationMins, durationFromText: d != null, window: w?.[1] ?? null, windowLabel: w?.[2] ?? null };
+  const intensity = parseIntensity(t, kind);
+  return { kind, title: cap(title).slice(0, 60), durationMins, durationFromText: d != null, window: w?.[1] ?? null, windowLabel: w?.[2] ?? null, ...(intensity ? { intensity } : {}) };
 }
 
 export interface Recommendation {
