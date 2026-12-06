@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 import secrets
 from pathlib import Path
@@ -8,6 +9,9 @@ from pydantic import BaseModel, Field
 from google import genai
 
 from readiness_engine import calculate_readiness_from_data
+
+# Shows in Render -> Logs alongside uvicorn's own messages.
+logger = logging.getLogger("uvicorn.error")
 
 
 app = FastAPI(
@@ -196,7 +200,9 @@ RECOVERY RECOMMENDATION
     except HTTPException:
         raise
 
-    except Exception:
+    except Exception as error:
+        # Log Google's actual reason (bad key, unknown model, quota...). It never contains the key.
+        logger.error("Gemini call failed: %s: %s", type(error).__name__, error)
         raise HTTPException(
             status_code=502,
             detail="Gemini interpretation is temporarily unavailable."
