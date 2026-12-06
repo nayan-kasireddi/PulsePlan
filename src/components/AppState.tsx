@@ -173,6 +173,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (saveTimer.current) clearTimeout(saveTimer.current);
         const r = await api<{ accepted: AcceptedPlan }>("/api/plan/accept", { method: "POST", body: JSON.stringify(p) });
         setData((d) => (d ? { ...d, planner: p, accepted: r.accepted } : d));
+        // Quietly refresh settings too: a hard workout changes tonight's suggested sleep (rule S5).
+        api<AppData>("/api/state").then((fresh) => setData((d) => (d && fresh.date === d.date ? fresh : d))).catch(() => {});
         return r.accepted;
       } catch (e) {
         toast({ title: "Plan not saved", body: (e as Error).message, tone: "bad" });

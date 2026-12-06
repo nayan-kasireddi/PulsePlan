@@ -1,79 +1,211 @@
+<div align="center">
+
 # Pulse Plan
 
-Plan your day around your commitments, recent Sensor Bio measurements, how you feel, and the
-sleep target you choose. Built for the Sensor Bio × Silicon Hills biometric hackathon.
+### Planner backed by your biometrics
 
-> Pulse Plan is a planning aid, not a medical device. No score in it establishes whether exercise,
-> driving or any other activity is safe.
+**Type what you want to do today. Pulse Plan tells you whether to do it, when to do it, and when to go to bed after it, using your own Sensor Bio data.**
 
-## Quick start
+![Next.js 15](https://img.shields.io/badge/Next.js-15-black?logo=nextdotjs)
+![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178c6?logo=typescript&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-Green%20Light-009688?logo=fastapi&logoColor=white)
+![Gemini](https://img.shields.io/badge/Gemini-explanations-8e75b2?logo=googlegemini&logoColor=white)
+![Tests](https://img.shields.io/badge/tests-74%20passing-2ea44f)
+
+Built for the **Sensor Bio × Silicon Hills biometric hackathon**
+
+[What it does](#what-it-does) · [How a decision is made](#how-a-decision-is-made) · [Architecture](#architecture) · [Run it](#run-it) · [Demo script](docs/DEMO.md)
+
+</div>
+
+---
+
+## The problem
+
+Wearables show you plenty of numbers: sleep, HRV, resting heart rate, a recovery score. What they rarely
+do is answer the question you actually have at 3 pm: *"Should I go for that run tonight, and if I do,
+when should I go to bed?"* Pulse Plan turns those numbers into that answer and keeps your schedule
+around your real commitments.
+
+## What it does
+
+<table>
+<tr>
+<td width="33%" valign="top">
+
+### 🟢 Should I do it?
+Type an activity, for example *"45 min run after class"*. You get **Yes, go for it** /
+**Maybe, with caution** / **Not today**, with the reasons, and an **easier version** that would get a yes
+(one tap to use it).
+
+</td>
+<td width="33%" valign="top">
+
+### 🕒 When, and when to sleep
+It finds the **best free time** around your classes and work, keeps hard sessions away from wind-down, and
+**moves tonight's bedtime earlier** after a hard workout so you recover.
+
+</td>
+<td width="33%" valign="top">
+
+### 🧠 Learns from you
+Every morning check-in trains a small personal model. It starts from sensible defaults and becomes
+**your** model after 5 check-ins, showing its measured accuracy against guessing your average.
+
+</td>
+</tr>
+</table>
+
+**Also:** a day timeline with fixed events that never move, a suggested sleep length from your own nights,
+wind-down and bedtime reminders, trends, and accounts so each participant sees only their own band.
+
+### How you're doing today
+Home shows four views side by side, never blended into one score:
+
+| | Comes from | Example |
+|---|---|---|
+| **Rested?** | Last night's sleep vs your suggested sleep, plus morning sleepiness | *Not rested: slept 5 h 59 min vs your 8 h 45 min target* |
+| **Recovered?** | Sensor Bio recovery score, HRV and resting HR vs your own 7-day usual, soreness | *Recovered: recovery 78/100, HRV −1% vs usual* |
+| **Predicted readiness** | The personal model (Green Light) | *5.4/10, learned from 12 check-ins, off by ±0.4 on average vs ±0.9 guessing your average* |
+| **You said** | Your morning check-in | *7/10 ready to exercise* |
+
+Missing data says **"no data"**. It is never treated as zero and never read as being tired.
+
+## How a decision is made
+
+```mermaid
+flowchart LR
+  B[Sensor Bio band<br/>sleep · HRV · resting HR · recovery] --> F[Pulse Plan<br/>facts vs your 7-day usual]
+  S[Check-ins<br/>morning readiness · soreness · stress<br/>evening energy · what you did] --> F
+  S -->|each morning check-in is a label| M[Green Light model<br/>Bayesian ridge, learns per person]
+  F --> M
+  M -->|predicted readiness| R[Verdict rules<br/>yes · caution · no]
+  F --> R
+  A[Your activity<br/>kind · intensity · minutes · time] --> R
+  R --> G[Gemini<br/>plain-language explanation only]
+  R --> P[Planner<br/>best time · easier version · bedtime S1–S5]
+```
+
+1. **Facts.** Pulse Plan compares today's sleep, HRV and resting heart rate with *your own* previous 7 days
+   (at least 4 days needed, otherwise "no usual yet").
+2. **Prediction.** The Green Light model predicts how ready you'll say you feel (0–10). It is a Bayesian
+   linear model: before any check-ins it uses starter weights; each morning check-in moves the weights toward
+   what fits you (`w = (XᵀX + Λ)⁻¹(Xᵀy + Λw₀)`). Accuracy is measured with leave-one-out on your own check-ins
+   and shown next to a "guess your average" baseline. Nothing is invented.
+3. **Verdict.** Fixed, readable rules add up weak signals (not rested, not recovered, low readiness, high
+   stress, low energy last night). Harder and longer activities need fewer of them to get a caution or a no.
+   Hard sessions that end close to wind-down get a caution.
+4. **Plan.** The scheduler finds the best free slot without moving fixed events or cutting sleep. Rule **S5**
+   adds 15–30 min of sleep after hard sessions, so bedtime moves earlier.
+5. **Explanation.** Gemini writes two or three plain sentences. It never changes the verdict.
+
+Every rule is written down in [`docs/PLANNING_RULES.md`](docs/PLANNING_RULES.md) and unit tested.
+
+## Architecture
+
+```mermaid
+flowchart TB
+  subgraph Browser
+    UI[Next.js app<br/>Home · Plan · Trends · Settings]
+  end
+  subgraph Vercel["Pulse Plan server (Next.js on Vercel)"]
+    API["/api/* routes<br/>advise · model · plan · checkin · state"]
+    SB[Sensor Bio adapter<br/>HTTP/2, server-only key]
+    DB[(Supabase / SQLite<br/>RLS-locked)]
+  end
+  subgraph Render["Green Light service (FastAPI on Render)"]
+    ML["/predict<br/>personal readiness model"]
+    ADV["/activity/advise<br/>verdict rules"]
+    GEM[Gemini]
+  end
+  UI --> API
+  API --> SB --> SensorBio[(Sensor Bio API)]
+  API --> DB
+  API -->|pseudonymous numbers only| ML
+  API --> ADV --> GEM
+```
+
+| Part | Where | Notes |
+|---|---|---|
+| Web app + API | `src/` (Next.js 15, TypeScript 5.9, GSAP, d3) | Deterministic scheduler and sleep rules in `src/lib/`, server-only code in `src/server/` |
+| Model + advice service | branch `feature/green-light-backend`, folder `backend/` (FastAPI) | `ml_model.py` (learning), `advisor.py` (verdict rules), Gemini for explanations |
+| Storage | Supabase (production) or Node's built-in SQLite (local) | Check-ins, plans and settings per person; measurements per pseudonymous participant |
+
+## Privacy and honesty, by design
+
+- **Pseudonymous.** Participants are `p01`, `p02`… Names stay server-side and are shown only to admins. The model
+  service gets numbers and a pseudonymous id, never names, emails or Sensor Bio ids.
+- **One person, one band.** A one-time band code links an account to exactly one participant.
+- **Provenance labels everywhere:** measured, self-reported, your history, model, planning suggestion, synthetic.
+- **No fabricated data.** The demo profile is clearly marked synthetic, including its synthetic check-ins.
+- **Not a medical device.** Pulse Plan is a planning aid. Nothing in it decides whether exercise is safe.
+- **Bounded AI spend.** Explanations are cached and capped (25 per person and 600 in total per day).
+
+## Run it
 
 Requires Node ≥ 22.5 (uses the built-in `node:sqlite`).
 
 ```bash
 npm install
-cp .env.example .env.local      # then fill in values (see below)
-npm run dev                     # http://localhost:3000
+cp .env.example .env.local   # fill in values (see below)
+npm run dev                  # http://localhost:3000
 ```
 
-Production-style: `npm run build && npm start`. Tests: `npm test`. Types: `npm run typecheck`.
+`npm test` (74 tests) · `npm run typecheck` · `npm run build && npm start`
 
-The app opens on a **synthetic demo profile** (clearly labelled) so it works with no credentials.
+The app works with no credentials: choose **Explore with demo data** for a clearly labelled synthetic athlete.
 
-## Credentials (`.env.local`, git-ignored, server-only)
+<details>
+<summary><b>Environment variables</b> (server-only, never <code>NEXT_PUBLIC_</code>)</summary>
 
 | variable | purpose |
 |---|---|
-| `SENSORBIO_API_KEY` | Sensor Bio **Organization API Key** (`sbak_…`) for server-side API calls |
-| `SENSORBIO_SDK_KEY` | Not used by this web app (mobile SDK only); safe to leave set |
-| `PULSEPLAN_ADMIN_PASSCODE` | Unlocks real participant data in **Settings → Data source** |
-| `READINESS_MODEL_*` | Teammate model integration, see `docs/MODEL_CONTRACT.md` |
-| `VAPID_*` | Optional closed-app Web Push (`npx web-push generate-vapid-keys`) |
+| `SENSORBIO_API_KEY` | Sensor Bio Organization API key (`sbak_…`) |
+| `PULSEPLAN_ADMIN_PASSCODE` | Unlocks real participant data in Settings → Data source |
+| `PULSEPLAN_SESSION_SECRET` | ≥ 32 chars; signs session cookies (set it when running more than one server) |
+| `SUPABASE_URL`, `SUPABASE_SECRET_KEY` | Production storage (otherwise local SQLite in `.data/`) |
+| `READINESS_MODEL_MODE=remote`, `READINESS_MODEL_URL`, `READINESS_MODEL_TOKEN` | Green Light model + advice service ([contract](docs/MODEL_CONTRACT.md)) |
+| `VAPID_*` | Optional closed-app Web Push |
 
-None use `NEXT_PUBLIC_`; they never reach the browser.
+The Green Light service needs `READINESS_MODEL_TOKEN` (the same value) and `GEMINI_API_KEY` on Render.
+See [`docs/DEPLOY.md`](docs/DEPLOY.md).
+</details>
 
-## Using real data
-1. Set `SENSORBIO_API_KEY` and `PULSEPLAN_ADMIN_PASSCODE`, restart.
-2. Settings → Data source → enter passcode → **Refresh roster** (assigns pseudonyms p01… and loads each
-   participant's name from Sensor Bio, shown only to admins; search by name or ID).
-3. **Sync 14 days** for a participant, then **Use**. Or import a summary CSV export.
+<details>
+<summary><b>Using real Sensor Bio data and accounts</b></summary>
 
-Identity mappings and the database live in `.data/` (git-ignored). Visitors without the passcode
-can only see the synthetic demo.
+1. Admin: Settings → Data source → enter passcode → **Refresh roster** (assigns pseudonyms) → **Sync 14 days**.
+2. Admin: **Band code** next to a participant gives a one-time code (valid 30 days). Hand it over privately.
+3. Participant: **Create account** with email, password and band code. From then on they see only their own band
+   data, synced automatically (at most every 3 h), on any device.
+4. Passwords are salted scrypt hashes, codes are SHA-256 hashes, and sessions are signed httpOnly cookies.
+   Admin access is tied to the signed-in account and ends at sign-out.
+</details>
 
-## Accounts: each participant sees only their own data
-1. Admin: Settings → Data source → unlock → **Refresh roster** → **Band code** next to a participant.
-   A one-time code (e.g. `UXP3-TWR9`, valid 30 days) is shown once; give it to that person privately.
-2. Participant: opens the site → **Create account** (email, password, band code).
-   From then on, signing in shows only their own band data, synced automatically (at most every 3 h).
-3. No code yet? They can create an account (demo data) and add the code later in Settings,
-   or choose **Explore with demo data**.
-4. Setup runs once per account. After that, signing in (and the first open each day) only asks
-   **"When do you want to wake up tomorrow?"** on a Welcome back screen.
-5. **Sign out** (Settings) ends the session and any admin access, and plays the intro again.
-   A guest's demo setup is wiped on sign-out so the next person starts fresh.
+<details>
+<summary><b>Project structure</b></summary>
 
-Passwords are stored as salted scrypt hashes; codes as SHA-256 hashes; sessions are signed
-httpOnly cookies signed with `PULSEPLAN_SESSION_SECRET` (≥ 32 chars) or, if unset, a random key the
-server generates once and stores privately. Keys are never derived from the admin passcode. Admin
-unlock is tied to the session that entered the passcode and ends at sign-out.
-
-## Structure
 ```
-src/lib/          pure domain logic (scheduler, sleep math, time zones, baselines) — unit tested
-src/server/       server-only: storage (Supabase or local SQLite), Sensor Bio HTTP/2 adapter, imports, model adapter, push, access
-src/app/          Next.js pages (Today, Planner, Trends, Settings, Welcome, Evening) and /api routes
-src/components/   UI, GSAP motion helpers, reminders engine, charts
-docs/             MODEL_CONTRACT, SENSORBIO, DATA_MODEL, PLANNING_RULES, PROGRESS
+src/lib/          pure domain logic: scheduler, sleep rules S1–S5, quick-add parsing, time zones (unit tested)
+src/server/       server-only: storage, Sensor Bio adapter, model adapter + training history, advice, accounts
+src/app/          pages (Home, Plan, Trends, Settings, Welcome) and /api routes
+src/components/   UI: Advice card, Quick Add, check-ins, charts, GSAP motion
+backend/          (branch feature/green-light-backend) Green Light FastAPI: ml_model.py, advisor.py
+docs/             DEMO, MODEL_CONTRACT, PLANNING_RULES, SENSORBIO, DATA_MODEL, DEPLOY
 ```
-
-## Notifications
-In-app reminders (while open) and browser notifications (after you click *Enable notifications*)
-work out of the box. A downloadable `.ics` is available for each saved plan. Closed-app Web Push
-needs VAPID keys; its scheduling is in-process and not yet verified end to end.
+</details>
 
 ## Docs
-- `docs/MODEL_CONTRACT.md`: readiness model request/response contract for the ML teammate
-- `docs/SENSORBIO.md`: verified API usage and mapping decisions
-- `docs/PLANNING_RULES.md`: every scheduling and suggestion rule
-- `docs/DATA_MODEL.md`: internal representation, units, provenance
+
+| | |
+|---|---|
+| [`docs/DEMO.md`](docs/DEMO.md) | 2–3 minute live demo script |
+| [`docs/MODEL_CONTRACT.md`](docs/MODEL_CONTRACT.md) | Model and advice API: features, history, response fields |
+| [`docs/PLANNING_RULES.md`](docs/PLANNING_RULES.md) | Every scheduling and sleep rule (S1–S5) |
+| [`docs/SENSORBIO.md`](docs/SENSORBIO.md) | Verified Sensor Bio API usage and mapping |
+| [`docs/DATA_MODEL.md`](docs/DATA_MODEL.md) | Internal data, units and provenance |
+| [`docs/DEPLOY.md`](docs/DEPLOY.md) | Vercel + Render + Supabase setup |
+
+<div align="center">
+<sub>Pulse Plan is a planning aid, not a medical device. Activity photos are Unsplash stock, not participants.</sub>
+</div>
