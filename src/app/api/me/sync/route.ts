@@ -5,6 +5,7 @@ import { fail, json } from "@/server/http";
 
 export const maxDuration = 120;
 const SYNC_EVERY_MS = 3 * 3600 * 1000;
+const RETRY_AFTER_ERROR_MS = 15 * 60 * 1000; // don't hammer Sensor Bio on every page load after a failure
 
 /** A linked account refreshes ITS OWN band data (last 14 days), at most every 3 hours. */
 export async function POST() {
@@ -13,7 +14,7 @@ export async function POST() {
   if (profile.source !== "sensorbio_api") return json({ ok: true, skipped: "not a Sensor Bio profile" });
   if (!sensorBioConfigured()) return fail("Band sync is not set up on this server.", 503);
   const last = await lastSync(profile.id);
-  if (last && last.status !== "error" && Date.now() - last.at < SYNC_EVERY_MS) return json({ ok: true, skipped: "recent" });
+  if (last && Date.now() - last.at < (last.status === "error" ? RETRY_AFTER_ERROR_MS : SYNC_EVERY_MS)) return json({ ok: true, skipped: "recent" });
   try {
     const r = await syncParticipant(profile.id, profile.timeZone, 14);
     return json({ ok: true, ...r });

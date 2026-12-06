@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { z } from "zod";
-import { ADMIN_COOKIE, PROFILE_COOKIE, adminConfigured, checkPasscode, getSession, signAdmin } from "@/server/access";
+import { ADMIN_COOKIE, ADMIN_HOURS, PROFILE_COOKIE, adminConfigured, checkPasscode, getSession, signAdmin } from "@/server/access";
+import { setAccountAdmin } from "@/server/accounts";
 import { json, fail, parseBody } from "@/server/http";
 import { clearAttempts, clientKey, fail_, limited } from "@/server/authRoute";
 
@@ -17,13 +18,18 @@ export async function POST(req: Request) {
     return fail("That passcode is not correct.", 401);
   }
   clearAttempts(ip);
-  const { uid } = await getSession();
+  const { uid, account } = await getSession();
   if (uid === "anonymous") return fail("Reload the page and try again.", 400);
-  (await cookies()).set(ADMIN_COOKIE, await signAdmin(uid), { httpOnly: true, sameSite: "strict", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 12 * 3600 });
-  return json({ ok: true });
+  // Signed in: unlock the account, so every device signed in to it is unlocked too.
+  if (account) await setAccountAdmin(account, Date.now() + ADMIN_HOURS * 3600 * 1000);
+  else (await cookies()).set(ADMIN_COOKIE, await signAdmin(uid), { httpOnly: true, sameSite: "strict", secure: process.env.NODE_ENV === "production", path: "/", maxAge: ADMIN_HOURS * 3600 });
+  return json({ ok: true, everyDevice: Boolean(account) });
 }
 
+/** Lock: ends admin access (for an account, on every device signed in to it). */
 export async function DELETE() {
+  const { account } = await getSession();
+  if (account) await setAccountAdmin(account, null);
   const jar = await cookies();
   jar.delete(ADMIN_COOKIE);
   jar.delete(PROFILE_COOKIE);

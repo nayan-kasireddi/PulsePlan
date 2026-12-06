@@ -3,7 +3,7 @@ import { http2Get } from "./http2";
 import { mapDaily, mapSleepSession, type RawSleep } from "./mapper";
 import { dedupeSleepSessions } from "@/lib/sleep";
 import { addDays, todayIn } from "@/lib/time";
-import { logSync, saveDailyMetrics, saveSleepSessions, upsertProfile } from "../db";
+import { getProfileRow, loadDailyMetrics, logSync, saveDailyMetrics, saveSleepSessions, upsertProfile } from "../db";
 import { loadIdentityMap, saveIdentityMap } from "../identity";
 import { namesForPseudonyms, saveParticipantNames, type OrgUser } from "../participantNames";
 import type { DailyMetrics } from "@/lib/types";
@@ -68,7 +68,8 @@ export async function refreshRoster(timeZone: string): Promise<string[]> {
     map[`p${String(n).padStart(2, "0")}`] = id;
   }
   await saveIdentityMap("sensorbio", map);
-  for (const pid of Object.keys(map)) await upsertProfile({ id: pid, label: `Participant ${pid.toUpperCase()}`, source: "sensorbio_api", timeZone });
+  // New participants start in the admin's time zone; existing ones keep theirs.
+  for (const pid of Object.keys(map)) if (!(await getProfileRow(pid))) await upsertProfile({ id: pid, label: `Participant ${pid.toUpperCase()}`, source: "sensorbio_api", timeZone });
   await refreshParticipantNames(map).catch(() => {}); // names are a convenience for admins; never block the roster
   return Object.keys(map);
 }
@@ -102,6 +103,7 @@ export async function syncParticipant(pseudonym: string, timeZone: string, days 
   // Steps: one call returns a 30-day daily series ending on `date`.
   const stepsByDate = new Map<string, number | null>();
   const notesByDate = new Map<string, string[]>();
+  let stepsOk = true;
   try {
     const { data } = await get<{ metrics?: { type: string; timeseries?: { date: string; value: number }[] }[] }>(`/v1/step/details?${q(`date=${today}&granularity=month`)}`);
     for (const p of data?.metrics?.find((m) => m.type === "Steps")?.timeseries ?? []) {
@@ -112,28 +114,39 @@ export async function syncParticipant(pseudonym: string, timeZone: string, days 
       } else stepsByDate.set(p.date, p.value);
     }
   } catch (e) {
+    stepsOk = false;
     await logSync(pseudonym, "warning", `Steps unavailable: ${(e as Error).message}`);
   }
+  // A failed call must never overwrite stored measurements with blanks: keep what we already have.
+  const existing = new Map((await loadDailyMetrics(pseudonym)).map((r) => [r.date, r]));
+  let firstError: Error | null = null;
+  const failed = (e: unknown) => { firstError ??= e as Error; return null; };
 
   const rows: DailyMetrics[] = [];
   const sessions = [];
   for (const date of dates) {
     const [sc, sl] = await Promise.all([
-      get<{ data?: { recovery?: unknown; sleep?: unknown; activity?: unknown } }>(`/v1/scores?${q(`date=${date}`)}`).catch(() => ({ status: 0, data: null })),
-      get<{ data?: RawSleep[] }>(`/v1/sleep?${q(`date=${date}`)}`).catch(() => ({ status: 0, data: null })),
+      get<{ data?: { recovery?: unknown; sleep?: unknown; activity?: unknown } }>(`/v1/scores?${q(`date=${date}`)}`).catch(failed),
+      get<{ data?: RawSleep[] }>(`/v1/sleep?${q(`date=${date}`)}`).catch(failed),
     ]);
+    if (!sc || !sl) continue; // this date failed: leave its stored row and sleep sessions untouched
     const raw = sl.data?.data ?? [];
     const mapped = raw.map((s) => mapSleepSession(pseudonym, s, "sensorbio_api")).filter(Boolean) as ReturnType<typeof mapSleepSession>[];
     sessions.push(...(mapped as NonNullable<(typeof mapped)[number]>[]));
     const main = raw.slice().sort((a, b) => (b.end_timestamp ?? 0) - (b.start_timestamp ?? 0) - ((a.end_timestamp ?? 0) - (a.start_timestamp ?? 0)))[0] ?? null;
-    const row = mapDaily({ profileId: pseudonym, date, scores: sc.data?.data ?? null, mainSleep: main, steps: stepsByDate.get(date) ?? null });
+    const steps = stepsOk ? (stepsByDate.get(date) ?? null) : (existing.get(date)?.steps ?? null);
+    const row = mapDaily({ profileId: pseudonym, date, scores: sc.data?.data ?? null, mainSleep: main, steps });
     row.qualityNotes.push(...(notesByDate.get(date) ?? []));
     rows.push(row);
+  }
+  if (!rows.length) {
+    throw (firstError as Error | null) ?? new SensorBioError("Sync failed: Sensor Bio returned no data."); // callers log it
   }
   const deduped = dedupeSleepSessions(sessions);
   await saveDailyMetrics(rows);
   await saveSleepSessions(deduped);
   const withData = rows.filter((r) => r.recoveryScore != null || r.hrv != null || r.steps != null).length;
-  await logSync(pseudonym, "ok", `Synced ${days} days (${withData} with measurements, ${deduped.length} sleep sessions).`);
+  const skipped = days - rows.length;
+  await logSync(pseudonym, skipped || !stepsOk ? "warning" : "ok", `Synced ${rows.length} of ${days} days (${withData} with measurements, ${deduped.length} sleep sessions)${skipped ? `; ${skipped} days failed and kept their previous data` : ""}${stepsOk ? "" : "; steps unavailable, kept previous values"}.`);
   return { days, withData, sessions: deduped.length };
 }

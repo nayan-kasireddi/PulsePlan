@@ -233,6 +233,8 @@ export interface CheckIn {
   soreness: number;
   stress: number;
   note: string;
+  /** "participant" = the linked person themself; "admin" = an admin viewing them (exclude from training); "demo". */
+  writtenBy?: "participant" | "admin" | "demo";
 }
 
 export interface EveningFeedback {
@@ -242,6 +244,7 @@ export interface EveningFeedback {
   manageability: number; // 0–10
   energy: number; // 0–10
   note: string;
+  writtenBy?: "participant" | "admin" | "demo";
 }
 
 /* --------------------------------- model --------------------------------- */

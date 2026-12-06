@@ -1,6 +1,7 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { SleepSuggestion } from "@/lib/sleep";
+import { todayIn } from "@/lib/time";
 import type { AcceptedPlan, CheckIn, DailyMetrics, EveningFeedback, FixedEvent, FlexibleActivity, Profile, SleepSession, UserSettings } from "@/lib/types";
 
 export interface PlannerDoc {
@@ -104,6 +105,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     reload();
+  }, [reload]);
+
+  // A tab left open overnight: when it comes back into view on a new local day, load today's
+  // plan and check-in instead of saving onto yesterday's.
+  const dayRef = useRef<{ date: string; tz: string } | null>(null);
+  dayRef.current = data ? { date: data.date, tz: data.settings.timeZone } : null;
+  useEffect(() => {
+    const check = () => {
+      const d = dayRef.current;
+      if (document.visibilityState !== "visible" || !d) return;
+      let today: string;
+      try { today = todayIn(d.tz); } catch { return; }
+      if (today !== d.date) reload();
+    };
+    document.addEventListener("visibilitychange", check);
+    window.addEventListener("focus", check);
+    const t = setInterval(check, 60_000);
+    return () => { document.removeEventListener("visibilitychange", check); window.removeEventListener("focus", check); clearInterval(t); };
   }, [reload]);
 
   // Signed-in, linked accounts: refresh their own band data in the background when it is stale

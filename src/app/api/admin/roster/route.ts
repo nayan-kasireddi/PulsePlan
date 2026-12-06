@@ -1,3 +1,4 @@
+import { isValidTimeZone } from "@/lib/time";
 import { getSession } from "@/server/access";
 import { listRealProfiles, lastSync } from "@/server/db";
 import { refreshParticipantNames, refreshRoster, sensorBioConfigured } from "@/server/sensorbio/client";
@@ -26,7 +27,8 @@ export async function POST(req: Request) {
   const { isAdmin } = await getSession();
   if (!isAdmin) return fail("Admin access required.", 403);
   if (!sensorBioConfigured()) return fail("SENSORBIO_API_KEY is not set in .env.local.", 503);
-  const tz = new URL(req.url).searchParams.get("tz") || "America/Chicago";
+  const asked = new URL(req.url).searchParams.get("tz");
+  const tz = asked && isValidTimeZone(asked) ? asked : "America/Chicago";
   try {
     const ids = await refreshRoster(tz);
     return json({ ok: true, count: ids.length });

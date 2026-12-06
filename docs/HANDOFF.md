@@ -46,7 +46,7 @@ project's Environment Variables and redeploy. See `docs/DEPLOY.md`.
    "No band linked yet", or "Demo data".
 
 ## 4. Admin guide
-Settings → **Data source** → enter the admin passcode (12 h, this session only).
+Settings → **Data source** → enter the admin passcode (12 h). When signed in, the unlock is saved on your account, so every device signed in to it is unlocked; **Lock** or **Sign out** on any device ends it everywhere. Viewing a participant with **Use** is per device; to keep your own band on every device, use **Link … to my account** on the Settings account card (or a band code).
 - **Refresh roster from Sensor Bio**: loads participants (P01…P50) and their names.
 - **Find a participant**: search by name or ID. **Sync 14 days**, **Use** (view their data).
 - **Band code**: one-time code (e.g. `ABCD-EFGH`), valid 30 days, shown once. Give it privately.

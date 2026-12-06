@@ -23,6 +23,8 @@ export interface Account {
   profileId: string | null; // linked pseudonymous participant, e.g. "p06"
   createdAt: number;
   linkedAt: number | null;
+  /** Admin unlock for this account (epoch ms), shared by every device signed in to it. */
+  adminUntil?: number | null;
 }
 interface Invite {
   profileId: string;
@@ -112,6 +114,26 @@ export async function linkAccount(acc: Account, code: string): Promise<Account> 
   const next = { ...acc, profileId, linkedAt: Date.now() };
   await putDoc(SYS, SYS_PROFILE, "account", acc.email, next);
   return next;
+}
+
+/** Admin linking their own signed-in account to a participant directly (no code needed). */
+export async function linkAccountToProfile(acc: Account, profileId: string): Promise<Account> {
+  const cur = (await getAccount(acc.email)) ?? acc;
+  if (cur.id !== acc.id) throw new AuthError("Sign in again and retry.", 401);
+  const next = { ...cur, profileId, linkedAt: Date.now() };
+  await putDoc(SYS, SYS_PROFILE, "account", acc.email, next);
+  return next;
+}
+
+/**
+ * Store (or clear, with `until = null`) the admin unlock on the account itself, so it follows the
+ * person to every device signed in to that account. Re-reads first so a concurrent link isn't lost.
+ */
+export async function setAccountAdmin(acc: { email: string; id: string }, until: number | null): Promise<void> {
+  const cur = await getAccount(acc.email);
+  if (!cur || cur.id !== acc.id) return;
+  if ((cur.adminUntil ?? null) === until) return;
+  await putDoc(SYS, SYS_PROFILE, "account", cur.email, { ...cur, adminUntil: until });
 }
 
 /** Pseudonyms that have at least one linked account (admin roster badge; no emails). */

@@ -36,7 +36,7 @@ export async function GET(req: Request) {
     // The signed-in person's own email and link status only (never other accounts).
     account: account ? { email: account.email, linked: Boolean(account.profileId) } : null,
     guest,
-    syncDue: Boolean(account?.profileId && account.profileId === profile.id && profile.source === "sensorbio_api" && sensorBioConfigured() && (!m.lastSync || m.lastSync.status === "error" || Date.now() - m.lastSync.at > 3 * 3600 * 1000)),
+    syncDue: Boolean(account?.profileId && account.profileId === profile.id && profile.source === "sensorbio_api" && sensorBioConfigured() && (!m.lastSync || Date.now() - m.lastSync.at > (m.lastSync.status === "error" ? 15 * 60 * 1000 : 3 * 3600 * 1000))),
     settings,
     sleepSuggestion,
     date,

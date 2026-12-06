@@ -65,3 +65,32 @@ describe("accounts", () => {
     expect((stored?.[1] as { value: string }).value.length).toBeGreaterThanOrEqual(40);
   });
 });
+
+describe("account-level admin unlock and admin self-link (cross-device)", () => {
+  it("stores the admin unlock on the account and clears it", async () => {
+    const { accountAdmin } = await import("@/server/access");
+    const acc = await A.createAccount("admin@example.com", "password123");
+    expect(accountAdmin((await A.getAccount(acc.email))!)).toBe(false);
+    await A.setAccountAdmin(acc, Date.now() + 3600_000);
+    expect(accountAdmin((await A.getAccount(acc.email))!)).toBe(true); // any device reading this account
+    await A.setAccountAdmin(acc, Date.now() - 1);
+    expect(accountAdmin((await A.getAccount(acc.email))!)).toBe(false); // expired
+    await A.setAccountAdmin(acc, Date.now() + 3600_000);
+    await A.setAccountAdmin(acc, null);
+    expect(accountAdmin((await A.getAccount(acc.email))!)).toBe(false); // Lock / Sign out
+  });
+
+  it("ignores a stale session for a re-created email", async () => {
+    await A.setAccountAdmin({ email: "admin@example.com", id: "someone-else" }, Date.now() + 3600_000);
+    expect((await A.getAccount("admin@example.com"))!.adminUntil ?? null).toBeNull();
+  });
+
+  it("links an admin's own account to a participant and keeps the admin unlock", async () => {
+    const acc = (await A.getAccount("admin@example.com"))!;
+    await A.setAccountAdmin(acc, Date.now() + 3600_000);
+    await A.linkAccountToProfile(acc, "p12"); // `acc` is a stale copy without adminUntil
+    const after = (await A.getAccount("admin@example.com"))!;
+    expect(after.profileId).toBe("p12");
+    expect(after.adminUntil).toBeGreaterThan(Date.now());
+  });
+});

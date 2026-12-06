@@ -128,7 +128,7 @@ function DataSource() {
           {d.access.adminConfigured ? (
             <form className="row" onSubmit={async (e) => {
               e.preventDefault(); setErr(null); setBusy("unlock");
-              try { await api("/api/access", { method: "POST", body: JSON.stringify({ passcode: pass }) }); setPass(""); await reload(); toast({ title: "Real-data access unlocked for 12 hours" }); }
+              try { await api("/api/access", { method: "POST", body: JSON.stringify({ passcode: pass }) }); setPass(""); await reload(); toast({ title: "Real-data access unlocked for 12 hours", body: d.account ? "On every device signed in to this account." : undefined }); }
               catch (e2) { setErr((e2 as Error).message); }
               setBusy(null);
             }}>
@@ -153,7 +153,7 @@ function DataSource() {
               catch (e) { toast({ title: "Roster refresh failed", body: (e as Error).message, tone: "bad" }); }
               setBusy(null);
             }}><Icon name="refresh" size={16} /> {busy === "roster" ? "Refreshing…" : "Refresh roster from Sensor Bio"}</button>
-            <button className="btn btn-sm btn-ghost" onClick={async () => { await api("/api/access", { method: "DELETE" }); await reload(); }}>Lock</button>
+            <button className="btn btn-sm btn-ghost" title={d.account ? "Locks admin access on every device signed in to this account" : undefined} onClick={async () => { await api("/api/access", { method: "DELETE" }); await reload(); }}>Lock</button>
           </div>
           {!d.access.sensorBioConfigured && <Notice tone="warn">Sensor Bio is not connected. Add <code>SENSORBIO_API_KEY</code> to <code>.env.local</code> and restart. CSV import below still works.</Notice>}
           {profiles.length > 0 && (
@@ -258,14 +258,33 @@ function AccountCard() {
     } catch (e2) { setErr((e2 as Error).message); }
     setBusy(null);
   };
+  // Admin viewing a participant while signed in to an unlinked account: save that band on the
+  // account so it shows on every device (the "Use" switch only applies to this device).
+  const linkViewed = async () => {
+    setErr(null); setBusy("link-viewed");
+    try {
+      await api("/api/auth/link", { method: "POST", body: JSON.stringify({ profileId: d.profile.id }) });
+      await reload();
+      toast({ title: "Band linked to your account", body: "It now shows on every device you sign in on." });
+    } catch (e2) { setErr((e2 as Error).message); }
+    setBusy(null);
+  };
   const st = bandStatus(d);
+  const canLinkViewed = Boolean(d.account && !d.account.linked && st.state === "admin" && d.band.profileId);
   return (
     <div className="acct card">
       <span className={`acct-ic ${st.linked ? "is-linked" : ""}`} aria-hidden><Icon name={st.linked ? "pulse" : "lock"} size={24} /></span>
       <div className="acct-body">
         <h3 className="h3">{d.account ? d.account.email : st.state === "admin" ? "Admin · not signed in" : "You’re exploring the demo"}</h3>
         <BandStatusLine d={d} />
-        {d.account && !d.account.linked && (
+        {canLinkViewed && (
+          <div style={{ marginTop: 12 }}>
+            <p className="small muted">You’re viewing {st.who} as admin on this device only. Link it to your account to see it everywhere you sign in.</p>
+            <button className="btn btn-primary btn-sm" style={{ marginTop: 8 }} onClick={linkViewed} disabled={!!busy}>{busy === "link-viewed" ? "Linking…" : `Link ${st.who} to my account`}</button>
+            {err && <p className="error-text" role="alert">{err}</p>}
+          </div>
+        )}
+        {d.account && !d.account.linked && !canLinkViewed && (
           <form className="row" onSubmit={link} style={{ marginTop: 12 }}>
             <label htmlFor="link-code" className="sr-only">Band code</label>
             <input id="link-code" className="input num code-input" placeholder="ABCD-EFGH" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} maxLength={12} aria-invalid={!!err} />
@@ -275,7 +294,7 @@ function AccountCard() {
         )}
         <p className="tiny muted acct-out-note">
           {d.account
-            ? "Signing out ends admin access too. Your setup and plans stay with your account; the intro plays again."
+            ? "Signing out ends admin access on every device. Your setup, plans and linked band stay with your account; the intro plays again."
             : "Leaving clears this demo’s setup and plans, then the intro plays again so you can sign in."}
         </p>
       </div>

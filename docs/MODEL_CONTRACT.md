@@ -90,3 +90,9 @@ New check-ins (`/api/checkin`) and evening feedback (`/api/feedback`) are stored
 table `user_docs` (kinds `checkin` / `feedback`): Supabase when configured, otherwise the local
 SQLite DB (`.data/pulseplan.db`). The morning check-in's `exerciseReadiness` (0–10) is the label.
 No historical survey responses exist before the demo, and none are fabricated.
+
+Each doc carries `writtenBy`: use only `"participant"` (the linked person's own account) as labels.
+`"admin"` means an admin entered it while viewing that participant (testing) and `"demo"` is the
+synthetic profile; exclude both. Docs saved before this field existed have no `writtenBy`: treat a
+check-in as the participant's only when its `user_key` is `acct:<id>` of the account linked to that
+`profile_id`.
