@@ -1,5 +1,5 @@
 import json
-
+from google import genai
 
 def calculate_readiness_from_data(daily_data, baseline_data):
     if not daily_data:
