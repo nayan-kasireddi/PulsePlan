@@ -14,7 +14,13 @@ export interface PlannerDoc {
 
 export interface AppData {
   profile: Profile;
-  access: { isAdmin: boolean; adminConfigured: boolean; sensorBioConfigured: boolean };
+  access: { isAdmin: boolean; adminConfigured: boolean; sensorBioConfigured: boolean; accountsEnabled: boolean };
+  /** The signed-in person (own email only), or null for guests. */
+  account: { email: string; linked: boolean } | null;
+  /** Browsing the synthetic demo without an account. */
+  guest: boolean;
+  /** The linked band's data is older than 3 h: the client asks the server to refresh it. */
+  syncDue: boolean;
   settings: UserSettings;
   /** Data-driven sleep suggestion for `date` (applied to settings unless sleepMode is "manual"). */
   sleepSuggestion: SleepSuggestion;
@@ -46,6 +52,7 @@ interface Ctx {
   dismiss: (id: number) => void;
   evidenceOpen: boolean;
   setEvidenceOpen: (v: boolean) => void;
+  syncing: boolean;
 }
 
 const AppCtx = createContext<Ctx | null>(null);
@@ -63,6 +70,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [evidenceOpen, setEvidenceOpen] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const syncTried = useRef(false);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const dismiss = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
@@ -90,6 +99,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     reload();
   }, [reload]);
+
+  // Signed-in, linked accounts: refresh their own band data in the background when it is stale.
+  useEffect(() => {
+    if (!data?.syncDue || syncTried.current) return;
+    syncTried.current = true;
+    setSyncing(true);
+    api<{ ok: boolean; withData?: number }>("/api/me/sync", { method: "POST" })
+      .then(async (r) => { if (r.withData != null) { await reload(); } })
+      .catch(() => toast({ title: "Couldn’t sync your band", body: "Showing your last synced data.", tone: "bad" }))
+      .finally(() => setSyncing(false));
+  }, [data?.syncDue, reload]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const saveSettings = useCallback(
     async (s: UserSettings) => {
@@ -161,8 +181,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ data, error, loading, reload, saveSettings, savePlanner, acceptPlan, saveCheckIn, saveFeedback, toast, toasts, dismiss, evidenceOpen, setEvidenceOpen }),
-    [data, error, loading, reload, saveSettings, savePlanner, acceptPlan, saveCheckIn, saveFeedback, toast, toasts, dismiss, evidenceOpen],
+    () => ({ data, error, loading, reload, saveSettings, savePlanner, acceptPlan, saveCheckIn, saveFeedback, toast, toasts, dismiss, evidenceOpen, setEvidenceOpen, syncing }),
+    [data, error, loading, reload, saveSettings, savePlanner, acceptPlan, saveCheckIn, saveFeedback, toast, toasts, dismiss, evidenceOpen, syncing],
   );
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;
 }

@@ -28,6 +28,12 @@ Types: `src/lib/types.ts`. Storage: **Supabase** (Postgres, schema in `supabase/
   "sleep": [{ "inBedStart": 1764800000000, "inBedEnd": 1764828000000, "asleepMins": 420, "tzOffsetMins": -360 }] }
 ```
 
+## Accounts and band codes
+Stored in `user_docs` under the reserved key `__system__` (RLS-locked; never sent to browsers):
+- kind `account`, key = lower-case email: `{ id, email, hash (scrypt), profileId | null, createdAt, linkedAt }`.
+  The email ↔ pseudonym link is re-identification data, like `identity_map`.
+- kind `invite`, key = SHA-256 of the code: `{ profileId, createdAt, expiresAt, usedAt, usedBy }`. Single use.
+
 ## User documents (`user_docs`)
-Scoped to an anonymous browser id + profile: `settings`, `planner` (per date), `accepted` (per
+Scoped to the signed-in account (`acct:<id>`) or, for guests, an anonymous browser id, plus profile: `settings`, `planner` (per date), `accepted` (per
 date: blocks + in-bed/wind-down instants), `checkin` (per date), `feedback` (per date), `push_sub`.

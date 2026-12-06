@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import crypto from "node:crypto";
 import { getProfileRow } from "./db";
 import { DEMO_PROFILE } from "./demo/synthetic";
+import { GUEST_COOKIE, SESSION_COOKIE, getAccount, verifySession, type Account } from "./accounts";
 import type { Profile } from "@/lib/types";
 
 /**
@@ -52,10 +53,20 @@ export function checkPasscode(input: string): boolean {
 
 export async function getSession() {
   const jar = await cookies();
-  const uid = jar.get(UID_COOKIE)?.value || "anonymous";
   const isAdmin = verifyAdminToken(jar.get(ADMIN_COOKIE)?.value);
-  const requested = jar.get(PROFILE_COOKIE)?.value || DEMO_PROFILE.id;
+  // Signed-in account: settings, plans and check-ins follow the account (not the browser),
+  // and the profile is the participant the account was linked to with an invite code.
+  const email = verifySession(jar.get(SESSION_COOKIE)?.value);
+  const account: Account | null = email ? await getAccount(email) : null;
+  const uid = account ? `acct:${account.id}` : jar.get(UID_COOKIE)?.value || "anonymous";
+  const guest = !account && jar.get(GUEST_COOKIE)?.value === "1";
   let profile: Profile = DEMO_PROFILE;
-  if (requested !== DEMO_PROFILE.id && isAdmin) profile = (await getProfileRow(requested)) ?? DEMO_PROFILE;
-  return { uid, isAdmin, profile };
+  const requested = jar.get(PROFILE_COOKIE)?.value;
+  if (isAdmin && requested) {
+    // Admins may browse any pseudonymous participant (or the demo) explicitly.
+    if (requested !== DEMO_PROFILE.id) profile = (await getProfileRow(requested)) ?? DEMO_PROFILE;
+  } else if (account?.profileId) {
+    profile = (await getProfileRow(account.profileId)) ?? DEMO_PROFILE;
+  }
+  return { uid, isAdmin, profile, account, guest };
 }

@@ -88,7 +88,14 @@ function DataSource() {
   const [pass, setPass] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [profiles, setProfiles] = useState<{ id: string; label: string; source: string; lastSync: { at: number; status: string; message: string } | null }[]>([]);
+  const [profiles, setProfiles] = useState<{ id: string; label: string; source: string; linked?: boolean; lastSync: { at: number; status: string; message: string } | null }[]>([]);
+  const [invites, setInvites] = useState<Record<string, string>>({});
+  const invite = async (id: string) => {
+    setBusy(`inv-${id}`);
+    try { const r = await api<{ code: string }>("/api/admin/invite", { method: "POST", body: JSON.stringify({ profileId: id }) }); setInvites((m) => ({ ...m, [id]: r.code })); }
+    catch (e) { toast({ title: "Could not create a code", body: (e as Error).message, tone: "bad" }); }
+    setBusy(null);
+  };
   const [csv, setCsv] = useState<{ name: string; text: string } | null>(null);
   const [asOf, setAsOf] = useState("");
 
@@ -149,7 +156,14 @@ function DataSource() {
                 {profiles.map((p) => (
                   <li key={p.id} className="item">
                     <div>
-                      <div className="item-title">{p.label}{d.profile.id === p.id && <span className="small" style={{ color: "var(--orange-hi)" }}> · active</span>}</div>
+                      <div className="item-title">{p.label}{d.profile.id === p.id && <span className="small" style={{ color: "var(--orange-hi)" }}> · active</span>}{p.linked && <span className="small muted"> · account linked</span>}</div>
+                      {invites[p.id] && (
+                        <div className="invite-code" role="status">
+                          <span className="tiny muted">One-time band code (valid 30 days, shown once):</span>
+                          <code className="num">{invites[p.id]}</code>
+                          <button type="button" className="btn btn-sm" onClick={() => navigator.clipboard?.writeText(invites[p.id]).then(() => toast({ title: "Code copied" }))}>Copy</button>
+                        </div>
+                      )}
                       <div className="item-meta">{p.lastSync ? `${p.lastSync.status}: ${p.lastSync.message} (${new Date(p.lastSync.at).toLocaleString()})` : "Not synced yet"}</div>
                     </div>
                     <div className="item-actions">
@@ -161,6 +175,7 @@ function DataSource() {
                           setBusy(null);
                         }}>{busy === `sync-${p.id}` ? "Syncing…" : "Sync 14 days"}</button>
                       )}
+                      <button className="btn btn-sm" disabled={!!busy} onClick={() => invite(p.id)}>{busy === `inv-${p.id}` ? "…" : "Band code"}</button>
                       <button className="btn btn-sm btn-primary" disabled={d.profile.id === p.id || !!busy} onClick={() => select(p.id)}>Use</button>
                     </div>
                   </li>
@@ -190,6 +205,62 @@ function DataSource() {
   );
 }
 
+/** Who is signed in, whether their band is linked, link with a code, sign out. */
+function AccountCard() {
+  const { data, reload, toast } = useApp();
+  const router = useRouter();
+  const d = data!;
+  const [code, setCode] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const signOut = async () => {
+    await api("/api/auth/logout", { method: "POST" });
+    try { sessionStorage.removeItem("pp.demo"); } catch {}
+    await reload();
+    router.replace("/login");
+  };
+  const link = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErr(null); setBusy(true);
+    try {
+      await api("/api/auth/link", { method: "POST", body: JSON.stringify({ code }) });
+      setCode("");
+      await reload();
+      toast({ title: "Band linked", body: "Loading your own data now." });
+    } catch (e2) { setErr((e2 as Error).message); }
+    setBusy(false);
+  };
+  if (!d.account) {
+    return (
+      <div className="acct card">
+        <span className="acct-ic" aria-hidden><Icon name="lock" size={24} /></span>
+        <div><h3 className="h3">You’re exploring the demo</h3><p className="small muted" style={{ marginTop: 4 }}>Sign in to see your own band data and keep your plans on any device.</p></div>
+        <button className="btn btn-primary" onClick={signOut}>Sign in or create account</button>
+      </div>
+    );
+  }
+  return (
+    <div className="acct card">
+      <span className="acct-ic" aria-hidden><Icon name={d.account.linked ? "pulse" : "lock"} size={24} /></span>
+      <div>
+        <h3 className="h3">{d.account.email}</h3>
+        <p className="small" style={{ marginTop: 4, color: d.account.linked ? "var(--orange-hi)" : "var(--ivory-3)" }}>
+          {d.account.linked ? <>Your band is linked{d.lastSync ? ` · synced ${new Date(d.lastSync.at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : ""}</> : "No band linked yet. You’re seeing demo data."}
+        </p>
+        {!d.account.linked && (
+          <form className="row" onSubmit={link} style={{ marginTop: 12 }}>
+            <label htmlFor="link-code" className="sr-only">Band code</label>
+            <input id="link-code" className="input num code-input" placeholder="ABCD-EFGH" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} maxLength={12} aria-invalid={!!err} />
+            <button className="btn btn-primary" disabled={busy || code.length < 4}>{busy ? "Linking…" : "Link my band"}</button>
+            {err && <p className="error-text" role="alert" style={{ width: "100%" }}>{err}</p>}
+          </form>
+        )}
+      </div>
+      <button className="btn btn-ghost" onClick={signOut}>Sign out</button>
+    </div>
+  );
+}
+
 /** Wipe this browser's saved setup, plans and check-ins and run the first-time setup again. */
 function StartOver() {
   const { reload, toast } = useApp();
@@ -215,7 +286,7 @@ function StartOver() {
       <span className="startover-icon" aria-hidden><Icon name="reset" size={26} /></span>
       <div>
         <h3 className="h3">Start over as a new user</h3>
-        <p className="small muted" style={{ marginTop: 4 }}>Clears your setup, plans and check-ins on this browser, then plays the intro and setup again. Band data is not deleted.</p>
+        <p className="small muted" style={{ marginTop: 4 }}>Clears your setup, plans and check-ins, then plays the intro and setup again. Your account and band data are kept.</p>
       </div>
       <div className="row">
         {!armed ? (
@@ -242,7 +313,7 @@ export default function SettingsPage() {
   return (
     <div style={{ maxWidth: 820 }}>
       <h1 className="h1">Settings</h1>
-      <div style={{ marginTop: 28 }}><StartOver /></div>
+      <div style={{ marginTop: 28, display: "grid", gap: 16 }}><AccountCard /><StartOver /></div>
 
       <section className="section" style={{ marginTop: 36 }} aria-labelledby="sleep-h">
         <h2 id="sleep-h" className="h2" style={{ marginBottom: 16 }}>Sleep</h2>
@@ -257,11 +328,13 @@ export default function SettingsPage() {
         <NotificationPrefFields s={s} set={setS} />
         <div style={{ marginTop: 20 }}><Notifications /></div>
       </section>
-      <div style={{ position: "sticky", bottom: 16, marginTop: 24, display: "flex", gap: 12, alignItems: "center", padding: 12, borderRadius: 12, background: dirty ? "var(--ink-3)" : "transparent", border: dirty ? "1px solid var(--line-strong)" : "1px solid transparent", zIndex: 5 }}>
+      {dirty && (
+        <div style={{ position: "sticky", bottom: 16, marginTop: 24, display: "flex", gap: 12, alignItems: "center", padding: 12, borderRadius: 12, background: dirty ? "var(--ink-3)" : "transparent", border: dirty ? "1px solid var(--line-strong)" : "1px solid transparent", zIndex: 5 }}>
         <button className="btn btn-primary" onClick={save} disabled={!dirty}>Save settings</button>
         {dirty && <button className="btn btn-ghost" onClick={() => setS(data!.settings)}>Discard changes</button>}
         {dirty && <span className="small muted">Unsaved changes</span>}
-      </div>
+        </div>
+      )}
       <section className="section" aria-labelledby="data-h">
         <h2 id="data-h" className="h2" style={{ marginBottom: 16 }}>Data source</h2>
         <DataSource />

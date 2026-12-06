@@ -26,6 +26,6 @@ export async function POST(req: Request) {
 export async function DELETE() {
   const jar = await cookies();
   jar.delete(ADMIN_COOKIE);
-  jar.set(PROFILE_COOKIE, "demo", { path: "/", sameSite: "lax" });
+  jar.delete(PROFILE_COOKIE);
   return json({ ok: true });
 }

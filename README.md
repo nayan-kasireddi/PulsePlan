@@ -40,6 +40,17 @@ None use `NEXT_PUBLIC_`; they never reach the browser.
 Identity mappings and the database live in `.data/` (git-ignored). Visitors without the passcode
 can only see the synthetic demo.
 
+## Accounts: each participant sees only their own data
+1. Admin: Settings → Data source → unlock → **Refresh roster** → **Band code** next to a participant.
+   A one-time code (e.g. `UXP3-TWR9`, valid 30 days) is shown once; give it to that person privately.
+2. Participant: opens the site → **Create account** (email, password, band code).
+   From then on, signing in shows only their own band data, synced automatically (at most every 3 h).
+3. No code yet? They can create an account (demo data) and add the code later in Settings,
+   or choose **Explore with demo data**.
+
+Passwords are stored as salted scrypt hashes; codes as SHA-256 hashes; sessions are signed
+httpOnly cookies (`PULSEPLAN_SESSION_SECRET`, falling back to one derived from the admin passcode).
+
 ## Structure
 ```
 src/lib/          pure domain logic (scheduler, sleep math, time zones, baselines) — unit tested

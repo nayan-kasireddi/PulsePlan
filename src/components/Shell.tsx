@@ -98,11 +98,15 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const here = NAV.find((n) => active(n.href));
   usePointerFx();
 
+  // Start: sign in (or choose the demo), then first-time setup, then the app.
+  const needsLogin = Boolean(data && data.access.accountsEnabled && !data.account && !data.guest);
   useEffect(() => {
-    if (data && !data.settings.onboarded && path !== "/welcome") router.replace("/welcome");
-  }, [data, path, router]);
+    if (!data) return;
+    if (needsLogin) { if (path !== "/login") router.replace("/login"); return; }
+    if (!data.settings.onboarded && path !== "/welcome") router.replace("/welcome");
+  }, [data, needsLogin, path, router]);
 
-  if (path === "/welcome") return <>{children}<Toasts /></>;
+  if (path === "/welcome" || path === "/login") return <>{children}<Toasts /></>;
 
   return (
     <>
@@ -129,8 +133,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <Icon name="info" size={16} /> About your data
           </button>
           {data && (
-            <div className="small" style={{ padding: "0 12px" }}>
-              <div style={{ fontWeight: 600 }}>{data.profile.label}</div>
+            <div className="small rail-who" style={{ padding: "0 12px" }}>
+              <div style={{ fontWeight: 600 }}>{data.account ? (data.account.linked ? "Your band" : "No band linked") : "Guest"}</div>
+              {data.account && <div className="tiny muted rail-email">{data.account.email}</div>}
               <SourceBadge />
             </div>
           )}

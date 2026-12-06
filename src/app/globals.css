@@ -865,3 +865,25 @@ span.sb-main { cursor: default; }
 .ad-tonight svg { color: var(--orange-hi); }
 @media (max-width: 420px) { .ad-stats b, .ad-body b { font-size: 1.5rem; } .ad-stats div, .ad-body div { padding: 12px 10px; } }
 .ad-h .prov { font-family: var(--f-body); text-transform: none; letter-spacing: 0; font-size: 0.75rem; }
+
+/* login + account */
+.login-step { gap: 18px; max-width: 520px; }
+.login-title { margin: 0; }
+.login-seg { align-self: flex-start; }
+.login-form { display: grid; gap: 16px; }
+.input-lg { min-height: 56px; font-size: 1.08rem; padding: 0 18px; border-radius: 14px; }
+.pw { position: relative; }
+.pw .input { width: 100%; padding-right: 84px; }
+.pw-toggle { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); }
+.code-input { letter-spacing: 0.18em; text-transform: uppercase; font-weight: 700; max-width: 220px; }
+.login-or { display: flex; align-items: center; gap: 12px; color: var(--ivory-3); font-size: 0.85rem; }
+.login-or::before, .login-or::after { content: ""; flex: 1; height: 1px; background: var(--line-strong); }
+.acct { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 18px; align-items: center; border-color: rgba(255, 106, 19, 0.4); }
+.acct-ic { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; background: var(--orange); color: var(--orange-ink); }
+.acct .h3 { overflow-wrap: anywhere; }
+.rail-email { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 180px; }
+.invite-code { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: rgba(255, 106, 19, 0.1); border: 1px dashed rgba(255, 106, 19, 0.5); }
+.invite-code code { font-size: 1.15rem; font-weight: 800; letter-spacing: 0.16em; color: var(--orange-hi); }
+@media (max-width: 680px) { .acct { grid-template-columns: auto 1fr; } .acct > .btn { grid-column: 1 / -1; } }
+.login-title .mask { display: inline-block; vertical-align: top; }
+.login-step > .login-form, .login-step > .login-or, .login-step > .btn-block { width: 100%; align-self: stretch; }

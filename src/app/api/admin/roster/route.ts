@@ -2,6 +2,7 @@ import { getSession } from "@/server/access";
 import { listRealProfiles, lastSync } from "@/server/db";
 import { refreshRoster, sensorBioConfigured } from "@/server/sensorbio/client";
 import { json, fail } from "@/server/http";
+import { linkedProfiles } from "@/server/accounts";
 
 export const dynamic = "force-dynamic";
 
@@ -10,7 +11,8 @@ export async function GET() {
   const { isAdmin } = await getSession();
   if (!isAdmin) return fail("Admin access required.", 403);
   const profiles = await listRealProfiles();
-  return json({ profiles: await Promise.all(profiles.map(async (p) => ({ ...p, lastSync: await lastSync(p.id) }))) });
+  const linked = await linkedProfiles();
+  return json({ profiles: await Promise.all(profiles.map(async (p) => ({ ...p, linked: linked.has(p.id), lastSync: await lastSync(p.id) }))) });
 }
 
 /** Admin-only: refresh the roster from Sensor Bio (assigns pseudonyms). */

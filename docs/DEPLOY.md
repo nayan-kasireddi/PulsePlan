@@ -19,7 +19,7 @@ Vercel runs the Next.js app; **Supabase stores all data** (local SQLite is not u
 | `SUPABASE_SECRET_KEY` | `sb_secret_…` (Supabase → Project Settings → API Keys) |
 | `SENSORBIO_API_KEY` | Sensor Bio org API key |
 | `PULSEPLAN_ADMIN_PASSCODE` | long random passcode (unlocks real participant data) |
-| `PULSEPLAN_SESSION_SECRET` | long random string, e.g. `openssl rand -hex 32` |
+| `PULSEPLAN_SESSION_SECRET` | long random string, e.g. `openssl rand -hex 32` (signs login sessions; if unset, one is derived from the passcode, so changing the passcode signs everyone out) |
 | `READINESS_MODEL_MODE` | `pending` (until the teammate's model exists) |
 
 Optional: `READINESS_MODEL_URL`, `READINESS_MODEL_TOKEN`, `VAPID_*`.
@@ -37,3 +37,8 @@ Without it, anyone with the URL sees the synthetic demo; real data still needs t
   In-app reminders, browser notifications (tab open) and `.ics` downloads work.
 - The admin-passcode retry limit is per server instance (in memory), so use a long passcode.
 - Sensor Bio calls use HTTP/2 directly (no proxy on Vercel).
+
+## Accounts
+People sign in at `/login`. Give each participant a one-time **Band code** (Settings → Data source,
+admin only) so their account shows their own data. Their band syncs automatically when they open the
+app (at most every 3 hours). Guests can still choose "Explore with demo data".
