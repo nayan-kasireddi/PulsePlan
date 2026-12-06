@@ -69,7 +69,57 @@ def load_json(filename):
     except json.JSONDecodeError:
         raise HTTPException(status_code=500, detail=f"{filename} contains invalid JSON.")
 
+def generate_gemini_interpretation(readiness_result, activity, duration_minutes, verdict):
+    api_key = os.getenv("GEMINI_API_KEY")
 
+    if not api_key:
+        raise HTTPException(
+            status_code=503,
+            detail="Gemini API key is not configured."
+        )
+
+    client = genai.Client(api_key=api_key)
+
+    prompt = f"""
+    You are Green Light, a wearable-data wellness assistant.
+
+    Interpret the following results:
+
+    Activity: {activity}
+    Duration: {duration_minutes} minutes
+    Readiness results: {json.dumps(readiness_result)}
+    Official verdict: {verdict}
+
+    Explain:
+    1. Why the user received this verdict.
+    2. Which biometric measurements influenced the result.
+    3. How the user could modify or recover from the activity.
+
+    Rules:
+    - Never change the official verdict.
+    - Never invent missing biometric information.
+    - Do not diagnose medical conditions.
+    - Never claim someone is safe to drive.
+    - Keep the response concise and practical.
+    """
+
+    try:
+        response = client.models.generate_content(
+            model="gemini-3.5-flash-lite",
+            contents=prompt,
+            config={
+                "temperature": 0.2,
+                "max_output_tokens": 400
+            }
+        )
+
+        return response.text
+
+    except Exception:
+        raise HTTPException(
+            status_code=502,
+            detail="Gemini interpretation is temporarily unavailable."
+        )
 @app.get("/")
 def home():
     return {
