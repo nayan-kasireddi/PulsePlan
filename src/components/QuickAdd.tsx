@@ -50,6 +50,7 @@ export function QuickAdd({ onPlanner = false }: { onPlanner?: boolean }) {
   const [focused, setFocused] = useState(false);
   const [rec, setRec] = useState<Recommendation | null>(null);
   const [parsed, setParsed] = useState<ParsedActivity | null>(null);
+  const [verdict, setVerdict] = useState<"yes" | "caution" | "no" | null>(null);
   const [saving, setSaving] = useState(false);
   const card = useRef<HTMLDivElement>(null);
   const placeholder = useTypewriter(!focused && !text);
@@ -136,9 +137,10 @@ export function QuickAdd({ onPlanner = false }: { onPlanner?: boolean }) {
                 <Advice
                   req={{ title: rec.activity.title, kind: rec.activity.kind, intensity: rec.activity.variants[0].intensity, durationMins: rec.activity.variants[0].durationMins, start: rec.block.start }}
                   onUseEasier={applyEasier}
+                  onVerdict={setVerdict}
                 />
                 <div className="row" data-pop style={{ marginTop: 4 }}>
-                  <button className="btn btn-primary" onClick={add} disabled={saving}><Icon name="plus" /> {saving ? "Adding…" : "Add to my day"}</button>
+                  <button className={verdict === "no" ? "btn btn-ghost" : "btn btn-primary"} onClick={add} disabled={saving}><Icon name="plus" /> {saving ? "Adding…" : verdict === "no" ? "Add anyway" : "Add to my day"}</button>
                   {!onPlanner && <Link className="btn btn-ghost" href="/planner">Pick another time</Link>}
                 </div>
               </>

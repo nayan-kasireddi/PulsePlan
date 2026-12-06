@@ -43,24 +43,34 @@ const mean7 = (byDate: Map<string, DailyMetrics>, date: string, k: "hrv" | "rest
 };
 
 export interface AdviceFacts {
-  band: Record<string, number | null>;
+  band: Record<string, number | string | null>;
   survey: { today: Record<string, number> | null; yesterday_evening: { energy: number } | null };
 }
 
-/** The measured and self-reported facts the rules look at. Missing stays null (never 0, never "tired"). */
+/**
+ * The measured and self-reported facts the rules look at. Uses last night / today when synced,
+ * else the latest synced night / day (yesterday), labelled so the text says which.
+ * Missing stays null (never 0, never "tired").
+ */
 export function adviceFacts(date: string, metrics: DailyMetrics[], sleep: SleepSession[], sleepTargetMins: number, checkIn: CheckIn | null, eveningBefore: EveningFeedback | null): AdviceFacts {
   const byDate = new Map(metrics.map((m) => [m.date, m]));
-  const today = byDate.get(date);
-  const night = sleep.find((s) => s.isMainSleep && s.wakeDate === date);
+  const yesterday = addDays(date, -1);
+  const hasBody = (m: DailyMetrics | undefined) => !!m && (m.recoveryScore != null || m.hrv != null || m.restingHr != null);
+  const dayDate = hasBody(byDate.get(date)) ? date : hasBody(byDate.get(yesterday)) ? yesterday : date;
+  const day = byDate.get(dayDate);
+  const mainOn = (d: string) => sleep.find((s) => s.isMainSleep && s.wakeDate === d && s.asleepMins != null);
+  const night = mainOn(date) ?? mainOn(yesterday);
   return {
     band: {
       asleep_minutes_last_night: night?.asleepMins ?? null,
+      sleep_note: night && night.wakeDate !== date ? "latest synced night; last night isn’t synced yet" : null,
       sleep_target_minutes: sleepTargetMins,
-      recovery_score: today?.recoveryScore ?? null,
-      hrv: today?.hrv ?? null,
-      hrv_baseline: mean7(byDate, date, "hrv"),
-      resting_hr: today?.restingHr ?? null,
-      resting_hr_baseline: mean7(byDate, date, "restingHr"),
+      recovery_score: day?.recoveryScore ?? null,
+      recovery_note: day && dayDate !== date ? "yesterday’s; today’s isn’t synced yet" : null,
+      hrv: day?.hrv ?? null,
+      hrv_baseline: mean7(byDate, dayDate, "hrv"),
+      resting_hr: day?.restingHr ?? null,
+      resting_hr_baseline: mean7(byDate, dayDate, "restingHr"),
     },
     survey: {
       today: checkIn ? { exercise_readiness: checkIn.exerciseReadiness, soreness: checkIn.soreness, sleepiness: checkIn.sleepiness, stress: checkIn.stress } : null,

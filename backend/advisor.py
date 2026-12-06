@@ -11,6 +11,10 @@ Gemini only explains the decision in plain words; it never changes it.
 
 INTENSITY_ORDER = ["light", "moderate", "vigorous"]
 
+# Session length (minutes) per intensity: (caution above, not recommended above, sensible length).
+# Planning heuristics for one session, not medical limits.
+LENGTH_LIMITS = {"vigorous": (90, 150, 60), "moderate": (150, 240, 90), "light": (240, 360, 120)}
+
 
 def _num(v):
     return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
@@ -33,7 +37,8 @@ def rested_status(band, survey_today):
     else:
         short = target - asleep
         level = 2 if short <= 30 else 1 if short <= 90 else 0
-        text = f"Slept {_hm(asleep)} vs your {_hm(target)} target."
+        text = f"Slept {_hm(asleep)} vs your {_hm(target)} target"
+        text += f" ({band['sleep_note']})." if isinstance(band.get("sleep_note"), str) else "."
         if sleepiness is not None and sleepiness >= 7:
             level = max(0, level - 1)
             text += f" You feel sleepy ({sleepiness:.0f}/10)."
@@ -65,7 +70,8 @@ def recovered_status(band, survey_today):
         level = max(0, (level if level is not None else 2) - 1)
     if level is None:
         return {"status": "unknown", "text": "No recovery data yet."}
-    return {"status": ["not_recovered", "somewhat", "recovered"][level], "text": ", ".join(parts) + "."}
+    note = f" ({band['recovery_note']})" if isinstance(band.get("recovery_note"), str) and rec is not None else ""
+    return {"status": ["not_recovered", "somewhat", "recovered"][level], "text": ", ".join(parts) + note + "."}
 
 
 def readiness_signal(readiness, survey_today):
@@ -112,7 +118,6 @@ def advise(payload):
     if energy is not None and energy <= 3:
         reasons.append({"text": f"Low energy last night ({energy:.0f}/10).", "tone": "warn", "source": "check-in"})
         weak += 0.5
-    # Timing: hard sessions that end close to bedtime.
     before_wind = _num(act.get("minutes_before_winddown"))
 
     def decide(level, mins):
@@ -123,6 +128,12 @@ def advise(payload):
             v = "no" if w >= 2.5 else "caution" if w >= 1 else "yes"
         else:
             v = "no" if w >= 2 else "caution" if w >= 0.5 else "yes"
+        if exercise:
+            long_at, too_long_at, _ = LENGTH_LIMITS[level]
+            if mins > too_long_at:
+                v = "no"
+            elif mins > long_at and v == "yes":
+                v = "caution"
         if exercise and soreness is not None and soreness >= 8 and level != "light":
             v = "no"
         if level == "vigorous" and before_wind is not None and before_wind < 90 and v == "yes":
@@ -130,28 +141,41 @@ def advise(payload):
         return v
 
     verdict = decide(intensity, duration)
+    long_at, too_long_at, sensible = LENGTH_LIMITS[intensity]
+    too_long = exercise and duration > too_long_at
+    if too_long:
+        reasons.insert(0, {"text": f"{_hm(duration)} of {intensity} exercise in one session is more than anyone can recover from by tomorrow, and well past a healthy session length.", "tone": "bad", "source": "plan"})
+    elif exercise and duration > long_at:
+        reasons.insert(0, {"text": f"{_hm(duration)} is a long {intensity} session, so it needs extra recovery.", "tone": "warn", "source": "plan"})
     if exercise and soreness is not None and soreness >= 8 and intensity != "light":
         reasons.append({"text": f"Very sore today ({soreness:.0f}/10).", "tone": "bad", "source": "check-in"})
     if intensity == "vigorous" and before_wind is not None and before_wind < 90:
         reasons.append({"text": "It ends close to your wind-down, which can make it harder to fall asleep.", "tone": "warn", "source": "plan"})
 
-    # Easier version: the first lower intensity (and shorter length) that would get a "yes".
+    # Instead / easier version: the first option that would get a "yes".
+    # Too long -> same workout at a sensible length first; otherwise step down the intensity.
     adjust = None
     if verdict != "yes" and exercise:
+        options = []
+        if too_long or (duration > long_at):
+            options.append((intensity, sensible))
         for level in reversed(INTENSITY_ORDER[:INTENSITY_ORDER.index(intensity)]):
-            mins = max(15, int(round(duration * 0.7 / 5) * 5)) if verdict == "caution" else min(30, duration)
-            if level == "light":
-                mins = min(mins, 30)
+            mins = min(duration, LENGTH_LIMITS[level][2]) if too_long else (max(15, int(round(duration * 0.7 / 5) * 5)) if verdict == "caution" else min(30, duration))
+            options.append((level, min(mins, 30) if level == "light" else mins))
+        for level, mins in options:
             if decide(level, mins) == "yes":
-                text = "Swap it for an easy walk or mobility session today." if level == "light" and verdict == "no" else "Keep it easier: lower the intensity and shorten it a little."
+                if level == intensity:
+                    text = f"Same workout, {mins} min: enough to train, short enough to recover by tomorrow. Spread the rest over the week."
+                elif level == "light":
+                    text = f"Swap it for an easy {mins} min session today, like a walk or mobility."
+                else:
+                    text = f"Go {level} for {mins} min instead: lower the intensity and keep it shorter."
                 adjust = {"intensity": level, "duration_minutes": mins, "text": text}
                 break
-        if adjust is None and intensity == "light":
-            adjust = {"intensity": "light", "duration_minutes": min(20, duration), "text": "Keep it short and gentle, and stop if you feel worse."}
-        elif adjust is None:
+        if adjust is None:
             adjust = {"intensity": "light", "duration_minutes": min(20, duration), "text": "Rest is the better choice today; at most a short, gentle walk."}
 
-    label = {"yes": "Yes, go for it", "caution": "Maybe, with caution", "no": "Not today"}[verdict]
+    label = "Not recommended" if too_long else {"yes": "Yes, go for it", "caution": "Maybe, with caution", "no": "Not today"}[verdict]
     return {
         "verdict": verdict,
         "label": label,
@@ -189,7 +213,8 @@ Write at most 110 words, in this order:
 2. Say clearly whether they look rested and whether they look recovered, using ONLY the
    "rested" and "recovered" facts (status + numbers). If a status is "unknown", say that data is missing.
 3. What to do: the suggested time{(' (' + act.get('start_local') + ')') if act.get('start_local') else ''},
-   any adjustment, and tonight's bedtime from sleep_plan with its reason.
+   any adjustment (the "instead" option), and tonight's bedtime from sleep_plan with its reason.
+   If the verdict is "Not recommended", say plainly why (the session length) and recommend the adjustment.
 
 Rules: never change the verdict; use only the numbers given, with units (h, min, ms, bpm, %, /10);
 no diagnoses or medical claims; no headings or bullet symbols; second person ("you").

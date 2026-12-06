@@ -301,7 +301,16 @@ export interface ActivityAdvice {
   explanation: string | null;
   model: string | null;
   /** Tonight's suggested bedtime if this activity is added (rule S5), minutes from local midnight. */
-  bedtime: { inBed: number; windDown: number; asleepMins: number; extraMins: number; reason: string | null } | null;
+  bedtime: {
+    inBed: number;
+    windDown: number;
+    asleepMins: number;
+    extraMins: number;
+    reason: string | null;
+    /** The same night without this activity, so the change is visible. */
+    baseInBed: number;
+    baseAsleepMins: number;
+  } | null;
   message: string;
   disclaimer: string;
 }

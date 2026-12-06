@@ -12,8 +12,9 @@ describe("S5 activity-based extra sleep", () => {
     expect(activitySleepExtra([run("light", 120), run("moderate", 200, false), run("vigorous", 20)]).extraMins).toBe(0);
   });
   it("adds 15 min for a hard session and 30 min for a big day, never past 9 h 30", () => {
-    expect(activitySleepExtra([run("vigorous", 45)])).toMatchObject({ extraMins: 15, reason: expect.stringMatching(/hard 45 min run/) });
+    expect(activitySleepExtra([run("vigorous", 45)])).toMatchObject({ extraMins: 15, reason: "Today’s hard run (45 min) needs extra recovery, so we add 15 min of sleep tonight to help you recover." });
     expect(activitySleepExtra([run("vigorous", 60), run("moderate", 60)]).extraMins).toBe(30);
+    expect(activitySleepExtra([{ ...run("moderate", 45), title: "Run" }, { ...run("vigorous", 300), title: "Gym" }]).reason).toBe("Gym (5 h) plus run (45 min) make today a hard training day, so we add 30 min of sleep tonight to help you recover.");
     const base = suggestSleep([], "2026-12-05");
     expect(withActivityExtra(base, [run("vigorous", 45)])).toMatchObject({ asleepMins: 495, inBedMins: 510, activityExtraMins: 15 });
     const long = { ...base, asleepMins: 9 * 60 + 20 };
@@ -26,6 +27,15 @@ describe("advice facts and reply", () => {
     const f = adviceFacts("2026-12-05", [m("2026-12-05", null, 50), m("2026-12-04", 70, 60), m("2026-12-03", 70, 62)], [], 480, null, null);
     expect(f.band).toMatchObject({ recovery_score: null, hrv: 50, hrv_baseline: null, asleep_minutes_last_night: null, sleep_target_minutes: 480 });
     expect(f.survey).toEqual({ today: null, yesterday_evening: null });
+  });
+  it("falls back to the latest synced night and day, and says so", () => {
+    const night = { profileId: "p", id: "n", source: "synthetic_demo", wakeDate: "2026-12-04", inBedStart: 0, inBedEnd: 1, sleepOnset: null, wakeTime: null, asleepMins: 400, inBedMins: 430, tzOffsetMins: 0, isMainSleep: true } as never;
+    const f = adviceFacts("2026-12-05", [m("2026-12-04", 72, 58)], [night], 480, null, null);
+    expect(f.band).toMatchObject({ asleep_minutes_last_night: 400, recovery_score: 72, hrv: 58 });
+    expect(f.band.sleep_note).toMatch(/latest synced night/);
+    expect(f.band.recovery_note).toMatch(/yesterday/);
+    const none = adviceFacts("2026-12-05", [m("2026-12-02", 72, 58)], [], 480, null, null);
+    expect(none.band).toMatchObject({ asleep_minutes_last_night: null, recovery_score: null, sleep_note: null, recovery_note: null });
   });
   it("never shows a verdict from a broken reply, and keeps only known fields", () => {
     expect(parseAdvice({ verdict: "maybe" }, { bedtime: null }).status).toBe("error");

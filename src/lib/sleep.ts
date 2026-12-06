@@ -1,5 +1,7 @@
 import type { SleepSession } from "./types";
-import { zonedToUtc } from "./time";
+import { durationLabel, zonedToUtc } from "./time";
+
+const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
 /**
  * in-bed target = required wake time − selected sleep duration − estimated time to fall asleep.
@@ -119,6 +121,13 @@ export interface SleepSuggestion {
   recentAvgAsleepMins: number | null;
   nightsUsed: number;
   basis: SleepBasis[];
+  /** S2: minutes added because recent nights were short. */
+  catchUpMins: number;
+  /** S4: settle time comes from the person's own nights (else a default). */
+  settleMeasured: boolean;
+  /** S5: minutes added for today's hard training, and the title of the main session. */
+  activityExtraMins?: number;
+  activityReason?: string | null;
 }
 
 const round5 = (n: number) => Math.round(n / 5) * 5;
@@ -166,7 +175,7 @@ export function suggestSleep(sessions: SleepSession[], date: string, lookbackDay
   } else {
     basis.push({ kind: "default", text: `We allow ${settle} min to fall asleep until your band has a few nights of data.` });
   }
-  return { asleepMins: asleep, settleMins: settle, inBedMins: asleep + settle, recentAvgAsleepMins: avg, nightsUsed: nights.length, basis };
+  return { asleepMins: asleep, settleMins: settle, inBedMins: asleep + settle, recentAvgAsleepMins: avg, nightsUsed: nights.length, basis, catchUpMins: asleep - SLEEP_GUIDELINE.baseMins, settleMeasured: gaps.length >= 3 };
 }
 
 /* ------------------------------------------------------------------------------------------------
@@ -189,9 +198,15 @@ export function activitySleepExtra(acts: PlannedLoad[]): { extraMins: number; re
   const load = vig + mod / 2; // vigorous minutes count double compared with moderate ones
   const extraMins = load >= 75 ? 30 : load >= 30 ? 15 : 0;
   if (!extraMins) return { extraMins: 0, reason: null };
-  const top = [...hard].sort((a, b) => (b.intensity === "vigorous" ? 2 : 1) * b.durationMins - (a.intensity === "vigorous" ? 2 : 1) * a.durationMins)[0];
-  const what = hard.length > 1 ? `${hard.length} workouts today` : `${top.intensity === "vigorous" ? "a hard" : "a long"} ${top.durationMins} min ${top.title.toLowerCase()} today`;
-  return { extraMins, reason: `You have ${what}, so we add ${extraMins} min of sleep to help you recover.` };
+  const label = (a: PlannedLoad) => `${a.title.toLowerCase()} (${durationLabel(a.durationMins)})`;
+  const last = hard[hard.length - 1]; // the activity being asked about is passed last
+  const what =
+    hard.length === 1
+      ? `Today’s ${last.intensity === "vigorous" ? "hard" : "long"} ${last.title.toLowerCase()} (${durationLabel(last.durationMins)}) needs extra recovery`
+      : hard.length === 2
+        ? `${cap(label(hard[1]))} plus ${label(hard[0])} make today a hard training day`
+        : `${cap(label(last))} plus ${hard.length - 1} other workouts make today a hard training day`;
+  return { extraMins, reason: `${what}, so we add ${extraMins} min of sleep tonight to help you recover.` };
 }
 
 /** Apply S5 on top of S1–S4, keeping the S3 upper bound. */
@@ -199,6 +214,6 @@ export function withActivityExtra(sug: SleepSuggestion, acts: PlannedLoad[]): Sl
   const { extraMins, reason } = activitySleepExtra(acts);
   const asleep = Math.min(9 * 60 + 30, sug.asleepMins + extraMins);
   const added = asleep - sug.asleepMins;
-  if (!added) return { ...sug, activityExtraMins: 0 };
-  return { ...sug, asleepMins: asleep, inBedMins: asleep + sug.settleMins, basis: [...sug.basis, { kind: "measured", text: reason! }], activityExtraMins: added };
+  if (!added) return { ...sug, activityExtraMins: 0, activityReason: null };
+  return { ...sug, asleepMins: asleep, inBedMins: asleep + sug.settleMins, basis: [...sug.basis, { kind: "measured", text: reason! }], activityExtraMins: added, activityReason: reason };
 }

@@ -140,10 +140,28 @@ export default function HomePage() {
               </div>
               <details className="why">
                 <summary>Why this time?</summary>
-                <ul>
-                  {s.sleepMode === "manual" ? <li>You set {durationLabel(s.sleepTargetMins)} of sleep yourself (Settings).</li> : sug.basis.map((b) => <li key={b.text}>{b.text}</li>)}
-                  <li>So: {durationLabel(s.sleepTargetMins)} asleep + {s.fallAsleepMins} min to settle before your {clockLabel(doc.wakeTomorrow)} wake-up.</li>
-                </ul>
+                {s.sleepMode === "manual" ? (
+                  <ol className="why-sum">
+                    <li><span>Wake up</span><b>{clockLabel(doc.wakeTomorrow)}</b></li>
+                    <li><span>Sleep<small>You set this yourself in Settings</small></span><b>− {durationLabel(s.sleepTargetMins)}</b></li>
+                    <li><span>Time to fall asleep</span><b>− {s.fallAsleepMins} min</b></li>
+                    <li className="why-total"><span>In bed by</span><b>{clockLabel(inBed)}</b></li>
+                  </ol>
+                ) : (
+                  <ol className="why-sum">
+                    <li><span>Wake up</span><b>{clockLabel(doc.wakeTomorrow)}</b></li>
+                    <li>
+                      <span>Sleep you need
+                        <small>8 h for adults</small>
+                        {sug.catchUpMins > 0 && sug.recentAvgAsleepMins != null && <small>+{sug.catchUpMins} min: you’ve averaged {durationLabel(Math.round(sug.recentAvgAsleepMins))} lately</small>}
+                        {!!sug.activityExtraMins && <small>+{sug.activityExtraMins} min: recovery from today’s workout</small>}
+                      </span>
+                      <b>− {durationLabel(s.sleepTargetMins)}</b>
+                    </li>
+                    <li><span>Time to fall asleep<small>{sug.settleMeasured ? "How long you usually take, from your band" : "Typical, until your band has 3 nights"}</small></span><b>− {durationLabel(s.fallAsleepMins)}</b></li>
+                    <li className="why-total"><span>In bed by</span><b>{clockLabel(inBed)}</b></li>
+                  </ol>
+                )}
               </details>
             </div>
           </div>

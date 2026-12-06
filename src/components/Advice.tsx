@@ -40,11 +40,41 @@ export function ConditionChip({ what, c }: { what: "rested" | "recovered"; c: Co
   );
 }
 
+/** What this activity changes about tonight: bedtime before vs after, extra sleep, and why. */
+function RecoveryPlan({ b, title, notAdvised }: { b: NonNullable<ActivityAdvice["bedtime"]>; title: string; notAdvised: boolean }) {
+  const earlier = Math.round(((b.baseInBed - b.inBed) % 1440 + 1440) % 1440);
+  const moved = b.extraMins > 0 && earlier > 0 && earlier < 240;
+  return (
+    <div className="adv-plan" data-pop>
+      <span className="adv-plan-cap">{notAdvised ? "If you still do it, your recovery plan" : "Your recovery plan if you do this"}</span>
+      <ul>
+        <li>
+          <Icon name="moon" size={18} />
+          {moved ? (
+            <span>In bed by <b>{clockLabel(b.inBed)}</b> tonight: <b>{durationLabel(earlier)} earlier</b> than without {title.toLowerCase()} ({clockLabel(b.baseInBed)}).</span>
+          ) : (
+            <span>In bed by <b>{clockLabel(b.inBed)}</b> tonight, same as usual: this doesn’t need extra recovery sleep.</span>
+          )}
+        </li>
+        <li>
+          <Icon name="clock" size={18} />
+          <span><b>{durationLabel(b.asleepMins)}</b> of sleep{moved ? <> instead of {durationLabel(b.baseAsleepMins)}, so your body can repair and refuel.</> : "."}</span>
+        </li>
+        <li>
+          <Icon name="sun" size={18} />
+          <span>Wind down from <b>{clockLabel(b.windDown)}</b>. Tomorrow’s morning check-in tells us if you’ve recovered before your next hard session.</span>
+        </li>
+      </ul>
+      {b.reason && <span className="adv-plan-why">Why: {b.reason}</span>}
+    </div>
+  );
+}
+
 /**
  * "Should I do this today?" Fetches the verdict for one activity (cached on the server per day and
  * per set of numbers) and shows why, an easier version if needed, and tonight's bedtime with it.
  */
-export function Advice({ req, onUseEasier }: { req: AdviceRequest; onUseEasier?: (intensity: Intensity, durationMins: number) => void }) {
+export function Advice({ req, onUseEasier, onVerdict }: { req: AdviceRequest; onUseEasier?: (intensity: Intensity, durationMins: number) => void; onVerdict?: (v: ActivityAdvice["verdict"]) => void }) {
   const [advice, setAdvice] = useState<ActivityAdvice | null>(null);
   const [busy, setBusy] = useState(true);
   const [err, setErr] = useState<string | null>(null);
@@ -64,6 +94,8 @@ export function Advice({ req, onUseEasier }: { req: AdviceRequest; onUseEasier?:
   }, [reqKey]);
 
   useEffect(() => { run(); }, [run]);
+  const verdict = advice?.status === "available" ? advice.verdict : null;
+  useEffect(() => { onVerdict?.(verdict); }, [verdict, onVerdict]);
 
   if (busy && !advice) {
     return (
@@ -103,7 +135,7 @@ export function Advice({ req, onUseEasier }: { req: AdviceRequest; onUseEasier?:
         <ul className="adv-reasons" data-pop>
           {others.map((r) => (
             <li key={r.text} data-tone={r.tone}>
-              <span className="adv-src">{r.source === "model" ? "Model" : r.source === "check-in" ? "You said" : "Plan"}</span>
+              <span className="adv-src">{r.source === "model" ? "Model" : r.source === "check-in" ? "Check-in" : r.text.includes("wind-down") ? "Timing" : "Length"}</span>
               {r.text}
             </li>
           ))}
@@ -113,20 +145,14 @@ export function Advice({ req, onUseEasier }: { req: AdviceRequest; onUseEasier?:
       {advice.adjustment && (
         <div className="adv-adjust" data-pop>
           <div>
-            <b>{advice.verdict === "no" ? "Instead" : "Easier version"}: {advice.adjustment.intensity} · {durationLabel(advice.adjustment.duration_minutes)}</b>
+            <b>{advice.verdict === "no" ? "Do this instead" : "Easier version"}: {advice.adjustment.intensity} · {durationLabel(advice.adjustment.duration_minutes)}</b>
             <span className="small muted">{advice.adjustment.text}</span>
           </div>
           {onUseEasier && <button className="btn btn-sm" onClick={() => onUseEasier(advice.adjustment!.intensity, advice.adjustment!.duration_minutes)}>Use this</button>}
         </div>
       )}
 
-      {b && (
-        <div className="adv-bed" data-pop>
-          <Icon name="moon" size={18} />
-          <span>Tonight: wind down <b>{clockLabel(b.windDown)}</b>, in bed by <b>{clockLabel(b.inBed)}</b> for {durationLabel(b.asleepMins)} of sleep.</span>
-          {b.reason && <span className="adv-bed-why">{b.reason}</span>}
-        </div>
-      )}
+      {b && <RecoveryPlan b={b} title={req.title} notAdvised={advice.verdict === "no"} />}
 
       {advice.explanation && (
         <div className="adv-ai" data-pop>

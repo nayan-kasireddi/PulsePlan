@@ -59,7 +59,9 @@ export async function POST(req: Request) {
   const mine = { title: a.title, intensity: a.intensity, durationMins: a.durationMins, exercise };
   const without = withSleepSuggestion(settings, m.sleep, date, others).settings;
   const withIt = withSleepSuggestion(settings, m.sleep, date, [...others, mine]).settings;
-  const t = computeSleepTargets({ planDate: date, timeZone: tz, wakeTomorrow: planner?.wakeTomorrow ?? settings.wakeTime, sleepTargetMins: withIt.sleepTargetMins, fallAsleepMins: withIt.fallAsleepMins, windDownLeadMins: settings.notifications.windDownLeadMins });
+  const targets = (st: typeof withIt) => computeSleepTargets({ planDate: date, timeZone: tz, wakeTomorrow: planner?.wakeTomorrow ?? settings.wakeTime, sleepTargetMins: st.sleepTargetMins, fallAsleepMins: st.fallAsleepMins, windDownLeadMins: settings.notifications.windDownLeadMins });
+  const t = targets(withIt);
+  const base = targets(without);
   const extraMins = withIt.sleepTargetMins - without.sleepTargetMins;
   const bedtime: ActivityAdvice["bedtime"] = {
     inBed: t.inBedPos,
@@ -67,6 +69,8 @@ export async function POST(req: Request) {
     asleepMins: withIt.sleepTargetMins,
     extraMins,
     reason: extraMins > 0 ? activitySleepExtra([...others, mine]).reason : null,
+    baseInBed: base.inBedPos,
+    baseAsleepMins: without.sleepTargetMins,
   };
 
   const body = {

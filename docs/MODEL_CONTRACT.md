@@ -129,7 +129,11 @@ and their 7-day usual), today's check-in, last night's evening energy, the model
 tonight's sleep plan. Green Light answers with `verdict` (`yes` / `caution` / `no`), `rested` and
 `recovered` (`{status, text}`), `reasons[]`, an `adjustment` (the first easier version that would
 get a yes) and, when `explain` is true, a Gemini `explanation`. The verdict is fixed rules
-(`backend/advisor.py`); Gemini only explains it. Home's rested / recovered tiles use the same
+(`backend/advisor.py`); Gemini only explains it. Session length counts on its own: vigorous over
+1 h 30 → at least a caution, over 2 h 30 → **Not recommended** (moderate 2 h 30 / 4 h; light 4 h / 6 h),
+with the same workout at a sensible length (60 / 90 / 120 min) offered first. When last night or
+today isn't synced yet, Pulse Plan sends the latest synced night / day (yesterday) with
+`sleep_note` / `recovery_note`, and the text says so. Home's rested / recovered tiles use the same
 endpoint with `explain: false` (no Gemini cost). Per-person (25/day) and global (600/day) caps
 on AI explanations; identical requests on the same day are served from cache.
 

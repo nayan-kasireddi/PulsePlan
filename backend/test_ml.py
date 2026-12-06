@@ -85,6 +85,28 @@ def test_survey_and_timing():
     assert sore["verdict"] == "no", sore
 
 
+
+def test_too_long():
+    # 5 h of hard gym is never a yes, even on a perfect day; suggest a sensible session instead.
+    fresh = {"asleep_minutes_last_night": 480, "sleep_target_minutes": 480, "recovery_score": 85}
+    r = advisor.advise({"activity": {"title": "Gym", "intensity": "vigorous", "duration_minutes": 300, "exercise": True}, "band": fresh, "survey": {}})
+    assert r["verdict"] == "no" and r["label"] == "Not recommended", r
+    assert r["adjustment"] == {"intensity": "vigorous", "duration_minutes": 60, "text": r["adjustment"]["text"]}, r
+    assert "5 h 00 min" in r["reasons"][0]["text"]
+    long_ = advisor.advise({"activity": {"title": "Gym", "intensity": "vigorous", "duration_minutes": 120, "exercise": True}, "band": fresh, "survey": {}})
+    assert long_["verdict"] == "caution" and long_["adjustment"]["duration_minutes"] == 60, long_
+    walk = advisor.advise({"activity": {"title": "Hike", "intensity": "light", "duration_minutes": 180, "exercise": True}, "band": fresh, "survey": {}})
+    assert walk["verdict"] == "yes", walk
+    # The user's case: sleepy 9/10, no band data, 5 h vigorous -> not recommended, an option that is a yes.
+    tired = advisor.advise({"activity": {"title": "Gym", "intensity": "vigorous", "duration_minutes": 300, "exercise": True}, "band": {}, "survey": {"today": {"sleepiness": 9, "exercise_readiness": 9}}})
+    assert tired["label"] == "Not recommended" and tired["adjustment"]["duration_minutes"] <= 60, tired
+
+
+def test_latest_synced_note():
+    r = advisor.advise({"activity": {"title": "Run", "intensity": "moderate", "duration_minutes": 30}, "band": {"asleep_minutes_last_night": 420, "sleep_note": "latest synced night", "recovery_score": 70, "recovery_note": "yesterday's score"}, "survey": {}})
+    assert "(latest synced night)" in r["rested"]["text"] and "(yesterday's score)" in r["recovered"]["text"], r
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
