@@ -11,7 +11,8 @@ export const dynamic = "force-dynamic";
 export async function GET(req: Request) {
   const { uid, profile } = await getSession();
   const settings = await getSettings(uid, profile);
-  const date = new URL(req.url).searchParams.get("date") || todayIn(settings.timeZone);
+  const asked = new URL(req.url).searchParams.get("date");
+  const date = asked && /^\d{4}-\d{2}-\d{2}$/.test(asked) ? asked : todayIn(settings.timeZone);
   const m = await getMeasurements(profile);
   const prediction = await predictReadiness({
     participantId: profile.id,

@@ -33,7 +33,14 @@ READINESS_MODEL_URL=http://localhost:8000/predict
 READINESS_MODEL_TOKEN=
 ```
 
-Timeout: 8 s. Any error or invalid output becomes `status: "error"` in the UI. No retries, no fallback numbers.
+Timeout: 8 s for the whole exchange (including reading the reply). Any error or invalid output becomes
+`status: "error"` in the UI. No retries, no fallback numbers.
+
+The URL must be `https://` (plain `http://` is accepted only for `localhost` / `127.0.0.1`), so the
+token and participant features are never sent unencrypted. A number is displayed only when
+`status` is `"available"` and `predicted_readiness` is a number in 0–10 (rounded to one decimal);
+in every other case Pulse Plan shows no number. A 401/403 reply shows "Model service rejected the token".
+The morning check-in (the training label) is never sent to the model.
 
 A local in-process adapter is also possible: replace `predictReadiness()` in
 `src/server/model/adapter.ts` (same input/output types).

@@ -82,28 +82,49 @@ export async function predictReadiness(params: Parameters<typeof buildRequest>[0
   if (mode !== "remote") return base;
   const url = process.env.READINESS_MODEL_URL;
   if (!url) return { ...base, status: "error", message: "READINESS_MODEL_URL is not set." };
+  let target: URL;
+  try { target = new URL(url); } catch { return { ...base, status: "error", message: "READINESS_MODEL_URL is not a valid URL." }; }
+  const local = ["localhost", "127.0.0.1", "[::1]"].includes(target.hostname);
+  // The token and participant features must never travel unencrypted to another machine.
+  if (target.protocol !== "https:" && !(local && target.protocol === "http:")) return { ...base, status: "error", message: "READINESS_MODEL_URL must use https://." };
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), 8000); // covers the whole exchange, including reading the reply
   try {
-    const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), 8000);
     const res = await fetch(url, {
       method: "POST",
       headers: { "content-type": "application/json", ...(process.env.READINESS_MODEL_TOKEN ? { authorization: `Bearer ${process.env.READINESS_MODEL_TOKEN}` } : {}) },
       body: JSON.stringify(buildRequest(params)),
       signal: ctrl.signal,
+      cache: "no-store",
     });
-    clearTimeout(t);
-    if (!res.ok) return { ...base, status: "error", message: `Model service returned HTTP ${res.status}.` };
-    const j = (await res.json()) as Partial<ReadinessPrediction>;
-    const p = typeof j.predicted_readiness === "number" && j.predicted_readiness >= 0 && j.predicted_readiness <= 10 ? j.predicted_readiness : null;
-    return {
-      ...base,
-      status: j.status === "available" && p != null ? "available" : j.status === "insufficient_data" ? "insufficient_data" : p == null ? "error" : "available",
-      predicted_readiness: p,
-      model_version: j.model_version ?? null,
-      evaluation: (j.evaluation as Record<string, unknown>) ?? null,
-      message: j.message ?? "",
-    };
+    if (!res.ok) return { ...base, status: "error", message: res.status === 401 || res.status === 403 ? "Model service rejected the token." : `Model service returned HTTP ${res.status}.` };
+    return parseModelReply(await res.json(), base);
   } catch (e) {
-    return { ...base, status: "error", message: `Model service unavailable (${(e as Error).name}).` };
+    return { ...base, status: "error", message: `Model service unavailable (${(e as Error).name === "AbortError" ? "timed out after 8 s" : (e as Error).name}).` };
+  } finally {
+    clearTimeout(t);
   }
+}
+
+const str = (v: unknown, max: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
+
+/**
+ * Strictly read the model's reply (docs/MODEL_CONTRACT.md). A number is shown only when the model
+ * says "available" AND the number is within 0–10; anything else never displays a prediction.
+ */
+export function parseModelReply(j: unknown, base: ReadinessPrediction): ReadinessPrediction {
+  const r = (j && typeof j === "object" ? j : {}) as Record<string, unknown>;
+  const n = r.predicted_readiness;
+  const p = typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= 10 ? Math.round(n * 10) / 10 : null;
+  const evaluation = r.evaluation && typeof r.evaluation === "object" && !Array.isArray(r.evaluation) ? (r.evaluation as Record<string, unknown>) : null;
+  const common = { model_version: str(r.model_version, 80), evaluation };
+  if (r.status === "available" && p != null) return { ...base, ...common, status: "available", predicted_readiness: p, message: str(r.message, 200) ?? "" };
+  if (r.status === "insufficient_data") return { ...base, ...common, status: "insufficient_data", predicted_readiness: null, message: str(r.message, 200) ?? "Not enough recent band data for a prediction yet." };
+  return {
+    ...base,
+    ...common,
+    status: "error",
+    predicted_readiness: null,
+    message: r.status === "available" ? "Model reply had no valid readiness number (0–10)." : str(r.message, 200) ?? "Model service returned an error.",
+  };
 }
