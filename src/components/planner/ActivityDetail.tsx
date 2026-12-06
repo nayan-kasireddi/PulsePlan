@@ -6,7 +6,7 @@ import { Icon } from "../Icon";
 import { addDays, clockLabel, durationLabel } from "@/lib/time";
 import { variantOf } from "@/lib/scheduler";
 import { comparisonShort, latest } from "@/lib/derive";
-import { GreenLight } from "./GreenLight";
+import { Advice } from "../Advice";
 
 /** Average minutes asleep over measured main sleeps in the last 7 nights (null if none). */
 function recentAvgSleep(sleep: SleepSession[], today: string): { avg: number; n: number } | null {
@@ -82,7 +82,10 @@ export function ActivityDetail({
           <p className="ad-foot">Recent measurements only, not a safety check.</p>
         </section>
 
-        <GreenLight key={`${activity.id}:${v.durationMins}:${activity.title}`} activity={activity.title} durationMins={v.durationMins} />
+        <section aria-labelledby="adv-h">
+          <h3 id="adv-h" className="ad-h">Should you do it today? <Prov kind="model">Your data</Prov></h3>
+          <Advice req={{ title: activity.title, kind: activity.kind, intensity: v.intensity, durationMins: v.durationMins, start: block?.start ?? null, activityId: activity.id }} />
+        </section>
 
         {plan && (
           <section className="ad-tonight">

@@ -1,9 +1,11 @@
 "use client";
 import { useEffect, useState } from "react";
-import type { ReadinessPrediction } from "@/lib/types";
+import type { ReadinessPrediction, TodayCondition } from "@/lib/types";
+
+export type ModelReply = ReadinessPrediction & { condition: TodayCondition | null };
 
 export function useReadinessModel(key: string) {
-  const [p, setP] = useState<ReadinessPrediction | null>(null);
+  const [p, setP] = useState<ModelReply | null>(null);
   const [err, setErr] = useState(false);
   useEffect(() => {
     let live = true;
@@ -13,5 +15,5 @@ export function useReadinessModel(key: string) {
       .catch(() => live && setErr(true));
     return () => { live = false; };
   }, [key]);
-  return { prediction: p, error: err };
+  return { prediction: p, error: err, loading: !p && !err };
 }

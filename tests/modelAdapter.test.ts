@@ -67,12 +67,26 @@ describe("readiness model (remote)", () => {
     expect((await call()).status).toBe("error");
   });
 
-  it("gives up after 8 seconds", async () => {
-    reply = { delayMs: 9000, body: { status: "available", predicted_readiness: 5 } };
+  it("gives up after the time limit", async () => {
+    process.env.READINESS_MODEL_TIMEOUT_MS = "500";
+    reply = { delayMs: 900, body: { status: "available", predicted_readiness: 5 } };
     const p = await call();
+    delete process.env.READINESS_MODEL_TIMEOUT_MS;
     expect(p.status).toBe("error");
-    expect(p.message).toMatch(/timed out/);
-  }, 12000);
+    expect(p.message).toMatch(/timed out after 0.5 s/);
+  }, 5000);
+
+  it("schema 0.2: sends the person's own check-in history and passes back stage, drivers and evaluation", async () => {
+    reply.body = { status: "available", predicted_readiness: 7.26, model_version: "bayes", stage: "personal", labels_used: 9, label_source: "participant", drivers: [{ feature: "sleep_hours", label: "Hours asleep", effect: 0.83 }, { bad: 1 }], evaluation: { metric: "MAE", value: 0.9 } };
+    const history = [{ date: "2026-12-04", features: [], label: 6, label_source: "participant" as const }];
+    const p = await predictReadiness({ participantId: "p07", date: "2026-12-05", metrics: [], sleep: [], checkIn: null, timeZone: "America/Chicago", isDemo: false, history, extras: { eveningEnergyPrev: 4, vigorousMinsPrev: 30 } });
+    expect(seen.body?.schema_version).toBe("0.2");
+    expect(seen.body?.history).toEqual(history);
+    const feats = seen.body?.features as { name: string; value: unknown }[];
+    expect(feats.find((f) => f.name === "evening_energy_prev")?.value).toBe(4);
+    expect(feats.find((f) => f.name === "vigorous_minutes_prev")?.value).toBe(30);
+    expect(p).toMatchObject({ status: "available", predicted_readiness: 7.3, stage: "personal", labels_used: 9, label_source: "participant", drivers: [{ feature: "sleep_hours", label: "Hours asleep", effect: 0.8 }] });
+  });
 
   it("refuses to send the token over plain http to another machine", async () => {
     process.env.READINESS_MODEL_URL = "http://model.example.com/predict";

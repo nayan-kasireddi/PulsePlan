@@ -168,3 +168,37 @@ export function suggestSleep(sessions: SleepSession[], date: string, lookbackDay
   }
   return { asleepMins: asleep, settleMins: settle, inBedMins: asleep + settle, recentAvgAsleepMins: avg, nightsUsed: nights.length, basis };
 }
+
+/* ------------------------------------------------------------------------------------------------
+ * S5 activity-based extra sleep (planning suggestion). A hard session today earns a little more
+ * sleep tonight, so the suggested bedtime moves earlier. Bounded: at most +30 min, and the S3 cap
+ * (9 h 30) still applies. Light activity and non-exercise never change sleep.
+ * ---------------------------------------------------------------------------------------------- */
+export interface PlannedLoad {
+  title: string;
+  intensity: "light" | "moderate" | "vigorous";
+  durationMins: number;
+  exercise: boolean;
+}
+
+export function activitySleepExtra(acts: PlannedLoad[]): { extraMins: number; reason: string | null } {
+  const hard = acts.filter((a) => a.exercise && a.intensity !== "light" && a.durationMins > 0);
+  if (!hard.length) return { extraMins: 0, reason: null };
+  const vig = hard.filter((a) => a.intensity === "vigorous").reduce((t, a) => t + a.durationMins, 0);
+  const mod = hard.filter((a) => a.intensity === "moderate").reduce((t, a) => t + a.durationMins, 0);
+  const load = vig + mod / 2; // vigorous minutes count double compared with moderate ones
+  const extraMins = load >= 75 ? 30 : load >= 30 ? 15 : 0;
+  if (!extraMins) return { extraMins: 0, reason: null };
+  const top = [...hard].sort((a, b) => (b.intensity === "vigorous" ? 2 : 1) * b.durationMins - (a.intensity === "vigorous" ? 2 : 1) * a.durationMins)[0];
+  const what = hard.length > 1 ? `${hard.length} workouts today` : `${top.intensity === "vigorous" ? "a hard" : "a long"} ${top.durationMins} min ${top.title.toLowerCase()} today`;
+  return { extraMins, reason: `You have ${what}, so we add ${extraMins} min of sleep to help you recover.` };
+}
+
+/** Apply S5 on top of S1–S4, keeping the S3 upper bound. */
+export function withActivityExtra(sug: SleepSuggestion, acts: PlannedLoad[]): SleepSuggestion & { activityExtraMins: number } {
+  const { extraMins, reason } = activitySleepExtra(acts);
+  const asleep = Math.min(9 * 60 + 30, sug.asleepMins + extraMins);
+  const added = asleep - sug.asleepMins;
+  if (!added) return { ...sug, activityExtraMins: 0 };
+  return { ...sug, asleepMins: asleep, inBedMins: asleep + sug.settleMins, basis: [...sug.basis, { kind: "measured", text: reason! }], activityExtraMins: added };
+}

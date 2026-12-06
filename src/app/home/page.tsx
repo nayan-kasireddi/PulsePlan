@@ -11,7 +11,8 @@ import { gsap, useGSAP } from "@/components/motion";
 import { CheckInSheet, dueCheckIn, type CheckInKind } from "@/components/CheckIns";
 import { QuickAdd } from "@/components/QuickAdd";
 import { useReadinessModel } from "@/components/useModel";
-import { coverage, freshnessLabel, lastMainSleep, latest } from "@/lib/derive";
+import { condLabel, condTone } from "@/components/Advice";
+import { coverage, freshnessLabel, lastMainSleep } from "@/lib/derive";
 import { evaluateCurrent } from "@/lib/scheduler";
 import { emptyDoc } from "@/lib/plannerDoc";
 import { ACTIVITIES } from "@/lib/activities";
@@ -52,7 +53,7 @@ export default function HomePage() {
   const { data, setEvidenceOpen } = useApp();
   const root = useRef<HTMLDivElement>(null);
   const [sheet, setSheet] = useState<CheckInKind | null>(null);
-  const { prediction } = useReadinessModel(data!.date);
+  const { prediction, loading: modelLoading } = useReadinessModel(`${data!.date}:${data!.checkIn?.createdAt ?? 0}:${data!.feedback?.createdAt ?? 0}`);
   const now = useNow();
   useGSAP(() => {
     const mm = gsap.matchMedia();
@@ -97,7 +98,19 @@ export default function HomePage() {
     return { date, mins: n?.asleepMins ?? null };
   });
   const lastSleep = lastMainSleep(d.sleep);
-  const rec = latest(d.metrics, "recoveryScore");
+  // Only show what we actually know: no empty tiles.
+  const cond = prediction?.condition ?? null;
+  const rested = cond && cond.rested.status !== "unknown" ? cond.rested : null;
+  const recovered = cond && cond.recovered.status !== "unknown" ? cond.recovered : null;
+  const predicted = prediction?.status === "available" ? prediction.predicted_readiness : null;
+  const ev = prediction?.evaluation as { value?: number; baseline_mae?: number } | null | undefined;
+  const n = prediction?.labels_used ?? 0;
+  const who = prediction?.label_source === "synthetic" ? "synthetic demo check-ins" : "your check-ins";
+  const stageText =
+    prediction?.stage === "personal" ? `Learned from ${n} ${who}${ev?.value != null && ev.baseline_mae != null ? ` · off by ±${ev.value} on average (vs ±${ev.baseline_mae} guessing your average)` : ""}`
+    : prediction?.stage === "learning" ? `Learning from ${n} of ${who}; personal after 5`
+    : "Starter estimate from your band data. Learns from your morning check-ins.";
+  const readyTiles = (modelLoading ? 1 : 0) + (rested ? 1 : 0) + (recovered ? 1 : 0) + (predicted != null ? 1 : 0) + 1;
 
   return (
     <div ref={root} className="today">
@@ -215,28 +228,42 @@ export default function HomePage() {
         } />
       </section>
 
-      {/* ---------------- readiness: three separate views ---------------- */}
-      <section className="ready" aria-labelledby="ready-h" data-reveal>
+      {/* ---------------- how you're doing: rested, recovered, predicted, self-report ---------------- */}
+      <section className="ready" aria-labelledby="ready-h" data-reveal aria-busy={modelLoading}>
         <div className="card-head">
-          <h2 id="ready-h" className="h2">Readiness</h2>
-          <button className="btn btn-ghost btn-sm" onClick={() => setEvidenceOpen(true)}><Icon name="info" size={16} /> Three views, never combined</button>
+          <h2 id="ready-h" className="h2">How you’re doing <span className="h2-accent">today</span></h2>
+          <button className="btn btn-ghost btn-sm" onClick={() => setEvidenceOpen(true)}><Icon name="info" size={16} /> How we decide</button>
         </div>
-        <div className="ready-grid">
-          <div className="tile">
-            <div className="tile-head"><span className="tile-label">Recovery</span><Prov kind="measured">Sensor Bio</Prov></div>
-            {rec ? <div className="tile-big num"><CountUp value={rec.value} /><small>/100</small></div> : <div className="tile-big muted">—</div>}
-            <span className="tiny muted">{rec ? freshnessLabel(rec.date, today) : "Not available yet"}</span>
-          </div>
-          <div className="tile">
-            <div className="tile-head"><span className="tile-label">Predicted</span><Prov kind="model">Model</Prov></div>
-            {prediction?.status === "available" && prediction.predicted_readiness != null ? (
-              <><div className="tile-big num">{prediction.predicted_readiness.toFixed(1)}<small>/10</small></div><span className="tiny muted">{prediction.is_fixture ? "Synthetic fixture" : prediction.model_version}</span></>
-            ) : <><div className="tile-big soon">Soon</div><span className="tiny muted">Model coming soon</span></>}
-          </div>
+        <div className="ready-grid" data-count={readyTiles}>
+          {modelLoading && <div className="tile tile-wait"><span className="adv-spin" aria-hidden /> <span className="small muted">Reading your sleep, recovery and check-ins…</span></div>}
+          {rested && (
+            <div className="tile" data-tone={condTone(rested)}>
+              <div className="tile-head"><span className="tile-label">Rested?</span><Prov kind="measured">Sleep</Prov></div>
+              <div className="tile-word">{condLabel(rested, "rested")}</div>
+              <span className="tiny muted">{rested.text}</span>
+            </div>
+          )}
+          {recovered && (
+            <div className="tile" data-tone={condTone(recovered)}>
+              <div className="tile-head"><span className="tile-label">Recovered?</span><Prov kind="measured">Sensor Bio</Prov></div>
+              <div className="tile-word">{condLabel(recovered, "recovered")}</div>
+              <span className="tiny muted">{recovered.text}</span>
+            </div>
+          )}
+          {predicted != null && prediction && (
+            <div className="tile">
+              <div className="tile-head"><span className="tile-label">Predicted readiness</span><Prov kind="model">{prediction.label_source === "synthetic" ? "Model · synthetic" : "Model"}</Prov></div>
+              <div className="tile-big num">{predicted.toFixed(1)}<small>/10</small></div>
+              <span className="tiny muted">{stageText}</span>
+              {prediction.drivers && prediction.drivers.length > 0 && (
+                <span className="tiny muted">{prediction.drivers.slice(0, 2).map((x) => `${x.label} ${x.effect > 0 ? "+" : "−"}${Math.abs(x.effect).toFixed(1)}`).join(" · ")}</span>
+              )}
+            </div>
+          )}
           <button className="tile tile-btn" onClick={() => setSheet("morning")}>
             <div className="tile-head"><span className="tile-label">You said</span><Prov kind="self">Check-in</Prov></div>
-            {d.checkIn ? <div className="tile-big num">{d.checkIn.exerciseReadiness}<small>/10</small></div> : <div className="tile-big soon">?</div>}
-            <span className="tiny muted">{d.checkIn ? "Tap to update" : "Tap to check in"}</span>
+            {d.checkIn ? <div className="tile-big num">{d.checkIn.exerciseReadiness}<small>/10</small></div> : <div className="tile-word">Check in</div>}
+            <span className="tiny muted">{d.checkIn ? "Ready to exercise · tap to update" : "30 seconds. Each one teaches the model about you."}</span>
           </button>
         </div>
       </section>

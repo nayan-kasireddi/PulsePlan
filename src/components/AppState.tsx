@@ -105,6 +105,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     reload();
+    // Wake the model service early (it sleeps when idle) so advice is quick when someone asks.
+    fetch("/api/model/warm", { cache: "no-store" }).catch(() => {});
   }, [reload]);
 
   // A tab left open overnight: when it comes back into view on a new local day, load today's

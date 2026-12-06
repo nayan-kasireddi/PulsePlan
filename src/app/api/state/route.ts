@@ -1,12 +1,12 @@
 import { getSession, adminConfigured } from "@/server/access";
-import { getMeasurements, getSettings, withSleepSuggestion } from "@/server/data";
+import { getMeasurements, getSettings, plannedLoad, withSleepSuggestion } from "@/server/data";
 import { getDoc } from "@/server/db";
 import { accountsEnabled } from "@/server/accounts";
 import { sensorBioConfigured } from "@/server/sensorbio/client";
 import { loadParticipantNames } from "@/server/participantNames";
 import { json } from "@/server/http";
 import { todayIn, isValidTimeZone } from "@/lib/time";
-import type { AcceptedPlan, CheckIn, EveningFeedback } from "@/lib/types";
+import type { AcceptedPlan, CheckIn, EveningFeedback, FlexibleActivity } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -22,7 +22,8 @@ export async function GET(req: Request) {
   const own = Boolean(account?.profileId && account.profileId === profile.id);
   // A participant's name goes only to an admin-unlocked session or to that participant's own account.
   const profileName = real && (isAdmin || own) ? ((await loadParticipantNames())?.[profile.id] ?? null) : null;
-  const { settings, sleepSuggestion } = withSleepSuggestion(saved, m.sleep, date);
+  const planner = await getDoc<{ flexible?: FlexibleActivity[] }>(uid, profile.id, "planner", date);
+  const { settings, sleepSuggestion } = withSleepSuggestion(saved, m.sleep, date, plannedLoad(planner?.flexible));
   return json({
     profile,
     profileName,
@@ -43,7 +44,7 @@ export async function GET(req: Request) {
     metrics: m.metrics,
     sleep: m.sleep,
     lastSync: m.lastSync,
-    planner: await getDoc(uid, profile.id, "planner", date),
+    planner,
     accepted: await getDoc<AcceptedPlan>(uid, profile.id, "accepted", date),
     checkIn: await getDoc<CheckIn>(uid, profile.id, "checkin", date),
     feedback: await getDoc<EveningFeedback>(uid, profile.id, "feedback", date),

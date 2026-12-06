@@ -261,28 +261,48 @@ export interface ReadinessPrediction {
   is_fixture: boolean; // true only for the clearly labelled synthetic fixture
   evaluation: Record<string, unknown> | null;
   message: string;
+  /** schema 0.2: how personal the prediction is. starter = prior only; learning = 1–4 check-ins; personal = 5+. */
+  stage?: "starter" | "learning" | "personal" | null;
+  /** How many of the person's own morning check-ins the model learned from. */
+  labels_used?: number;
+  label_source?: "participant" | "synthetic" | "demo" | null;
+  /** Biggest contributions to today's prediction (points on the 0–10 scale). */
+  drivers?: { feature: string; label: string; effect: number }[];
+}
+
+/* ------------------------------ activity advice ------------------------------ */
+
+export type ConditionStatus = "rested" | "recovered" | "somewhat" | "not_rested" | "not_recovered" | "unknown";
+export interface Condition {
+  status: ConditionStatus;
+  /** The measured facts behind the status, e.g. "Slept 6 h 40 min vs your 8 h 00 min target." */
+  text: string;
+}
+
+/** Today's rested / recovered read-out (Green Light rules over band data + check-ins). */
+export interface TodayCondition {
+  rested: Condition;
+  recovered: Condition;
 }
 
 /**
- * Green Light activity check (experimental; Arjun's service, explanation written by Gemini).
- * Kept separate from the Sensor Bio recovery score, the readiness model and self-reports.
+ * Should I do this activity? Verdict from fixed rules on Arjun's Green Light service (rested,
+ * recovered, readiness, intensity, length, timing); Gemini only writes the explanation.
  */
-export interface GreenLightResult {
-  status: "available" | "insufficient_data" | "error" | "not_configured";
-  verdict: "GO" | "MODIFY" | "WAIT" | null;
-  /** Fixed-rule reason for the verdict (from Green Light, not from the AI). */
-  reason: string | null;
-  /** AI-written explanation (markdown-ish text from Gemini), shown as plain text. */
+export interface ActivityAdvice {
+  status: "available" | "error" | "not_configured";
+  verdict: "yes" | "caution" | "no" | null;
+  label: string | null;
+  rested: Condition | null;
+  recovered: Condition | null;
+  readiness: { value: number | null; source: "check-in" | "model" | null } | null;
+  reasons: { text: string; tone: "good" | "warn" | "bad" | "neutral"; source: string }[];
+  adjustment: { intensity: Intensity; duration_minutes: number; text: string } | null;
   explanation: string | null;
-  /** Green Light's experimental 0–100 prototype score (not the Sensor Bio recovery score). */
-  score: number | null;
   model: string | null;
+  /** Tonight's suggested bedtime if this activity is added (rule S5), minutes from local midnight. */
+  bedtime: { inBed: number; windDown: number; asleepMins: number; extraMins: number; reason: string | null } | null;
   message: string;
-  date: string;
-  activity: string;
-  durationMins: number;
-  /** Which of the person's measurements were compared with their baseline. */
-  metricsUsed: string[];
-  assessedAt: string;
   disclaimer: string;
 }
+

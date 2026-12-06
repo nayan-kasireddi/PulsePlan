@@ -27,7 +27,7 @@ whether exercise, driving or any other activity is safe, and no numeric recovery
 Sleep shortfall: sum of max(0, target − asleep) over measured nights in the last 7 days; nights
 without data are counted separately and excluded. Labelled as an estimate, not biological sleep debt.
 
-## Suggested sleep (S1–S4) — `suggestSleep()` in `src/lib/sleep.ts`
+## Suggested sleep (S1–S5) — `suggestSleep()` in `src/lib/sleep.ts`
 
 People are **not** asked how much sleep they want. In the default `sleepMode: "auto"` Pulse Plan
 suggests it from their required wake-up time, the adult guideline and their own measured sleep.
@@ -40,9 +40,12 @@ The result is labelled a *planning suggestion*; it is not medical advice.
 | S3 | Bounds: never below 7 h, never above 9 h 30 asleep. |
 | S4 | Settle time (in bed but not asleep) = median of *time in bed − time asleep* on those nights, clamped to 10–60 min; 15 min default until 3 nights exist. |
 
+| S5 | Activity load (`activitySleepExtra()`): placed exercise of moderate/vigorous intensity counts (vigorous minutes ×1, moderate ×½). Load ≥ 30 → +15 min asleep, ≥ 75 → +30 min. S3's 9 h 30 cap still applies. Light activity and non-exercise never change sleep. Applied when the plan is loaded and accepted, and shown in the activity advice ("Tonight: in bed by …"). |
+
 In-bed target = wake time − (suggested asleep + settle). The scheduler still never moves the
 sleep block or shortens it. `sleepMode: "manual"` (Settings → Sleep → "Set my own") uses the
-person's own values instead. Tests: `tests/sleep.test.ts`.
+person's own values instead. "Rested?" in the activity advice compares last night's sleep with the
+S1–S4 value (not the S5 extra). Tests: `tests/sleep.test.ts`, `tests/advice.test.ts`.
 
 ## UI note: one version per activity (2026-12)
 To keep planning simple, the app no longer lets people set up shorter/lighter alternatives, and the

@@ -1,4 +1,4 @@
-import type { ActivityKind, FixedEvent, FlexibleActivity, PlanChange, PlanInput, ScheduledBlock, TimeWindow, UserSettings } from "./types";
+import type { ActivityKind, FixedEvent, Intensity, FlexibleActivity, PlanChange, PlanInput, ScheduledBlock, TimeWindow, UserSettings } from "./types";
 import { ACTIVITIES } from "./activities";
 import { makeActivity, type PlannerDocShape } from "./plannerDoc";
 import { planDay, variantOf, type PlanContext } from "./scheduler";
@@ -33,6 +33,8 @@ export interface ParsedActivity {
   durationFromText: boolean;
   window: TimeWindow | null;
   windowLabel: string | null;
+  /** Set when the person picks an easier version; otherwise the activity's default intensity. */
+  intensity?: Intensity;
 }
 
 function parseDuration(t: string): number | null {
@@ -95,7 +97,7 @@ export function recommendSlot(doc: PlannerDocShape, settings: UserSettings, pars
     title: parsed.title,
     priority: 3,
     window: parsed.window,
-    variants: [{ id: "main", label: parsed.title, durationMins: parsed.durationMins, intensity: ACTIVITIES[parsed.kind].defaultIntensity }],
+    variants: [{ id: "main", label: parsed.title, durationMins: parsed.durationMins, intensity: parsed.intensity ?? ACTIVITIES[parsed.kind].defaultIntensity }],
   });
   const asFixed: FixedEvent[] = doc.flexible
     .filter((f) => f.placedStart != null)
@@ -109,7 +111,7 @@ export function recommendSlot(doc: PlannerDocShape, settings: UserSettings, pars
   if (!block) reason = "There’s no free slot left today that keeps your bedtime protected.";
   else if (parsed.window && block.start >= parsed.window.start && block.end <= parsed.window.end) reason = `Fits your ${parsed.windowLabel} and stays clear of your wind-down.`;
   else if (parsed.window) reason = `Your ${parsed.windowLabel} is full, so this is the closest free time.`;
-  else if (ACTIVITIES[parsed.kind].exercise && ACTIVITIES[parsed.kind].defaultIntensity !== "light") reason = "Free time in your workout window, well before wind-down.";
+  else if (ACTIVITIES[parsed.kind].exercise && (parsed.intensity ?? ACTIVITIES[parsed.kind].defaultIntensity) !== "light") reason = "Free time in your workout window, well before wind-down.";
   else reason = "The best free time around your commitments.";
   return { activity: block ? { ...activity, placedStart: block.start } : activity, block, change, reason };
 }

@@ -1,8 +1,18 @@
-# Readiness model integration contract (PROPOSED, schema `0.1-proposed`)
+# Readiness model integration contract (schema `0.2`)
 
-Status: **proposal for the ML teammate to review.** Nothing here assumes your final feature list.
-Pulse Plan works fully without the model; until one is connected, the app shows
-"Readiness model coming soon" and never fabricates a prediction.
+Status: **implemented** by the Green Light service (Arjun, `feature/green-light-backend`,
+`backend/ml_model.py`, model `green-light-bayes-ridge-0.2`). Schema `0.2` adds `history`: the
+person's own morning check-ins, so the model learns from them. The service still accepts
+`0.1-proposed` (no history → starter estimate). Pulse Plan works without the model; when it
+can't answer, the prediction tile is simply hidden and nothing is fabricated.
+
+### How the model learns (Green Light `ml_model.py`)
+Bayesian linear regression (ridge with an informative prior): before any check-ins it uses
+starter weights (recovery, sleep score, HRV and resting HR vs the person's 7-day usual, hours
+asleep, last night's evening energy, yesterday's hard minutes). Each morning check-in is a
+training example; the weights move toward what fits that person
+(`w = (XᵀX + Λ)⁻¹ (Xᵀy + Λw₀)`). Stages: `starter` (0 check-ins), `learning` (1–4), `personal` (5+).
+With 5+ check-ins it reports leave-one-out MAE next to a "guess your average" baseline.
 
 ## What Pulse Plan needs from the model
 
@@ -13,7 +23,8 @@ Pulse Plan works fully without the model; until one is connected, the app shows
 | Never | Clinical claims, safety judgements, combined "super-scores", or invented confidence. |
 
 Pulse Plan displays the prediction in its own lane, separate from the Sensor Bio recovery score
-(measured) and the user's own check-in (self-reported). It does **not** feed the scheduler.
+(measured) and the user's own check-in (self-reported). It does **not** move anything in the
+schedule; it is one input to the activity advice (used only when there is no check-in today).
 
 ## Transport
 
@@ -49,7 +60,7 @@ A local in-process adapter is also possible: replace `predictReadiness()` in
 
 See [`model-contract/example-request.json`](model-contract/example-request.json).
 
-- `schema_version`: `"0.1-proposed"`
+- `schema_version`: `"0.2"`
 - `assessed_at`: ISO timestamp when the request was built (UTC)
 - `assessment_date`: the participant's **local** date (YYYY-MM-DD) being assessed
 - `time_zone`: IANA zone used for local dates
@@ -69,8 +80,15 @@ See [`model-contract/example-request.json`](model-contract/example-request.json)
 | `resting_hr_prior7_mean` | bpm | previous 7 days excl. assessment date, ≥ 4 observations else missing |
 | `asleep_minutes` | min (light+deep+REM) | main sleep ending on assessment date |
 | `steps_prev_day` | steps | previous local day |
+| `evening_energy_prev` | self-report 0–10 | evening check-in on the previous day |
+| `vigorous_minutes_prev` | min | vigorous planned activities marked done in the previous evening check-in |
 
-Tell us which features you actually need; we will change `buildFeatures()` and bump `schema_version`.
+- `history[]` (0.2): `{ date, features[], label, label_source }` for each earlier day with a morning
+  check-in (`label` = "ready to exercise" 0–10). Built by `loadModelInputs()` in
+  `src/server/model/history.ts`. Today's own check-in is never included (it is what's predicted);
+  check-ins an admin typed while viewing someone (`writtenBy: "admin"`) are never used. The synthetic
+  demo profile gets deterministic synthetic labels with `label_source: "synthetic"`, shown as
+  "synthetic demo check-ins" in the app.
 
 ## Response
 
@@ -83,6 +101,10 @@ See [`model-contract/example-response.json`](model-contract/example-response.jso
 | `predicted_readiness` | number 0–10 or null | null unless `status = available` |
 | `model_version` | string | shown in the evidence drawer |
 | `message` | string | optional, short, user-safe |
+| `stage` | `"starter" \| "learning" \| "personal"` | 0.2: how personal the prediction is |
+| `labels_used` | integer | 0.2: check-ins learned from |
+| `label_source` | `"participant" \| "synthetic" \| "demo"` or null | 0.2 |
+| `drivers` | `[{ feature, label, effect }]` | 0.2: biggest contributions to today's prediction, in points |
 | `evaluation` | object or null | **only** metrics you actually computed, e.g. `{ "metric": "MAE", "value": 1.4, "n_participants": 18, "validation": "leave-one-participant-out", "dataset_dates": "2026-11-21..2026-12-04" }`. Shown verbatim; Pulse Plan never invents accuracy. |
 
 ## Fixture (for UI testing only)
@@ -96,7 +118,20 @@ participants always get `model_pending` in fixture mode.
 New check-ins (`/api/checkin`) and evening feedback (`/api/feedback`) are stored with timestamps in
 table `user_docs` (kinds `checkin` / `feedback`): Supabase when configured, otherwise the local
 SQLite DB (`.data/pulseplan.db`). The morning check-in's `exerciseReadiness` (0–10) is the label.
-No historical survey responses exist before the demo, and none are fabricated.
+No historical survey responses exist before the demo. Real participants' predictions use only their
+own check-ins; the synthetic demo uses labelled synthetic ones.
+
+## Activity advice (Green Light `POST /activity/advise`)
+
+Pulse Plan's `/api/advise` sends the activity (title, kind, intensity, minutes, start, minutes
+before wind-down), band facts (last night's sleep vs suggested sleep, recovery, HRV / resting HR
+and their 7-day usual), today's check-in, last night's evening energy, the model's prediction and
+tonight's sleep plan. Green Light answers with `verdict` (`yes` / `caution` / `no`), `rested` and
+`recovered` (`{status, text}`), `reasons[]`, an `adjustment` (the first easier version that would
+get a yes) and, when `explain` is true, a Gemini `explanation`. The verdict is fixed rules
+(`backend/advisor.py`); Gemini only explains it. Home's rested / recovered tiles use the same
+endpoint with `explain: false` (no Gemini cost). Per-person (25/day) and global (600/day) caps
+on AI explanations; identical requests on the same day are served from cache.
 
 Each doc carries `writtenBy`: use only `"participant"` (the linked person's own account) as labels.
 `"admin"` means an admin entered it while viewing that participant (testing) and `"demo"` is the

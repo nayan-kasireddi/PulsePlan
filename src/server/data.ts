@@ -1,8 +1,10 @@
 import "server-only";
-import type { DailyMetrics, Profile, SleepSession, UserSettings } from "@/lib/types";
+import type { DailyMetrics, FlexibleActivity, Profile, SleepSession, UserSettings } from "@/lib/types";
 import { syntheticHistory, DEMO_PROFILE } from "./demo/synthetic";
 import { getDoc, lastSync, loadDailyMetrics, loadSleepSessions } from "./db";
-import { dedupeSleepSessions, suggestSleep, type SleepSuggestion } from "@/lib/sleep";
+import { dedupeSleepSessions, suggestSleep, withActivityExtra, type PlannedLoad, type SleepSuggestion } from "@/lib/sleep";
+import { ACTIVITIES } from "@/lib/activities";
+import { variantOf } from "@/lib/scheduler";
 
 export function defaultSettings(timeZone: string): UserSettings {
   return {
@@ -35,9 +37,17 @@ export async function getSettings(uid: string, profile: Profile): Promise<UserSe
   return saved ? { ...d, ...saved, notifications: { ...d.notifications, ...saved.notifications } } : d;
 }
 
-/** Apply the data-driven sleep suggestion unless the person chose manual sleep settings. */
-export function withSleepSuggestion(settings: UserSettings, sleep: SleepSession[], date: string): { settings: UserSettings; sleepSuggestion: SleepSuggestion } {
-  const sleepSuggestion = suggestSleep(sleep, date);
+/** Placed activities in a plan, as the load that rule S5 looks at. */
+export function plannedLoad(flexible: FlexibleActivity[] | undefined): PlannedLoad[] {
+  return (flexible ?? []).filter((f) => f.placedStart != null).map((f) => {
+    const v = variantOf(f);
+    return { title: f.title, intensity: v.intensity, durationMins: v.durationMins, exercise: ACTIVITIES[f.kind]?.exercise ?? false };
+  });
+}
+
+/** Apply the data-driven sleep suggestion (S1–S4, plus S5 for today's planned workouts) unless the person chose manual sleep settings. */
+export function withSleepSuggestion(settings: UserSettings, sleep: SleepSession[], date: string, activities: PlannedLoad[] = []): { settings: UserSettings; sleepSuggestion: SleepSuggestion } {
+  const sleepSuggestion = withActivityExtra(suggestSleep(sleep, date), activities);
   if (settings.sleepMode === "manual") return { settings, sleepSuggestion };
   return { settings: { ...settings, sleepMode: "auto", sleepTargetMins: sleepSuggestion.asleepMins, fallAsleepMins: sleepSuggestion.settleMins }, sleepSuggestion };
 }

@@ -7,7 +7,9 @@ import { ActivityImage } from "./ui";
 import { gsap, prefersReducedMotion } from "./motion";
 import { ACTIVITIES } from "@/lib/activities";
 import { emptyDoc } from "@/lib/plannerDoc";
-import { parseActivity, recommendSlot, type Recommendation } from "@/lib/quickAdd";
+import { parseActivity, recommendSlot, type ParsedActivity, type Recommendation } from "@/lib/quickAdd";
+import { Advice } from "./Advice";
+import type { Intensity } from "@/lib/types";
 import { clockLabel, durationLabel, localMinutes, todayIn } from "@/lib/time";
 
 const EXAMPLES = ["45 min run after class", "gym for an hour", "study 2 hours tonight", "30 min walk at lunch", "20 min yoga"];
@@ -47,6 +49,7 @@ export function QuickAdd({ onPlanner = false }: { onPlanner?: boolean }) {
   const [text, setText] = useState("");
   const [focused, setFocused] = useState(false);
   const [rec, setRec] = useState<Recommendation | null>(null);
+  const [parsed, setParsed] = useState<ParsedActivity | null>(null);
   const [saving, setSaving] = useState(false);
   const card = useRef<HTMLDivElement>(null);
   const placeholder = useTypewriter(!focused && !text);
@@ -56,6 +59,15 @@ export function QuickAdd({ onPlanner = false }: { onPlanner?: boolean }) {
   const run = (value: string) => {
     const p = parseActivity(value, s);
     if (!p) return;
+    setParsed(p);
+    setRec(recommendSlot(doc, s, p, { checkIn: d.checkIn }, nowMin));
+  };
+
+  /** Swap in the easier version the advice suggested and find a time for that instead. */
+  const applyEasier = (intensity: Intensity, durationMins: number) => {
+    if (!parsed) return;
+    const p = { ...parsed, intensity, durationMins };
+    setParsed(p);
     setRec(recommendSlot(doc, s, p, { checkIn: d.checkIn }, nowMin));
   };
 
@@ -65,7 +77,7 @@ export function QuickAdd({ onPlanner = false }: { onPlanner?: boolean }) {
     tl.fromTo(card.current, { opacity: 0, y: 24, scale: 0.98 }, { opacity: 1, y: 0, scale: 1, duration: 0.55, ease: "expo.out" })
       .from(card.current.querySelectorAll("[data-pop]"), { opacity: 0, y: 10, stagger: 0.06, duration: 0.4 }, "-=0.35");
     return () => { tl.kill(); };
-  }, [rec]);
+  }, [rec?.activity.title]); // animate a new suggestion, not each easier-version swap
 
   const add = async () => {
     if (!rec?.block) return;
@@ -112,7 +124,7 @@ export function QuickAdd({ onPlanner = false }: { onPlanner?: boolean }) {
         <div ref={card} className="qa-result" aria-live="polite">
           <ActivityImage name={meta.image} alt={meta.alt} ratio="4 / 3" className="qa-img" />
           <div className="qa-body">
-            <span className="eyebrow" data-pop>{meta.label} · {durationLabel(rec.activity.variants[0].durationMins)}</span>
+            <span className="eyebrow" data-pop>{meta.label} · {durationLabel(rec.activity.variants[0].durationMins)} · {rec.activity.variants[0].intensity}</span>
             <h3 className="qa-act" data-pop>{rec.activity.title}</h3>
             {rec.block ? (
               <>
@@ -121,6 +133,10 @@ export function QuickAdd({ onPlanner = false }: { onPlanner?: boolean }) {
                   <strong>{clockLabel(rec.block.start)} – {clockLabel(rec.block.end)}</strong>
                 </div>
                 <p className="small" data-pop>{rec.reason}</p>
+                <Advice
+                  req={{ title: rec.activity.title, kind: rec.activity.kind, intensity: rec.activity.variants[0].intensity, durationMins: rec.activity.variants[0].durationMins, start: rec.block.start }}
+                  onUseEasier={applyEasier}
+                />
                 <div className="row" data-pop style={{ marginTop: 4 }}>
                   <button className="btn btn-primary" onClick={add} disabled={saving}><Icon name="plus" /> {saving ? "Adding…" : "Add to my day"}</button>
                   {!onPlanner && <Link className="btn btn-ghost" href="/planner">Pick another time</Link>}
@@ -129,11 +145,12 @@ export function QuickAdd({ onPlanner = false }: { onPlanner?: boolean }) {
             ) : (
               <>
                 <p className="small" data-pop>{rec.reason}</p>
+                <Advice req={{ title: rec.activity.title, kind: rec.activity.kind, intensity: rec.activity.variants[0].intensity, durationMins: rec.activity.variants[0].durationMins, start: null }} onUseEasier={applyEasier} />
                 {!onPlanner && <div className="row" data-pop><Link className="btn" href="/planner">Open the planner</Link></div>}
               </>
             )}
           </div>
-          <button className="btn btn-ghost icon-btn qa-close" onClick={() => setRec(null)} aria-label="Dismiss suggestion"><Icon name="close" size={18} /></button>
+          <button className="btn btn-ghost icon-btn qa-close" onClick={() => { setRec(null); setParsed(null); }} aria-label="Dismiss suggestion"><Icon name="close" size={18} /></button>
         </div>
       )}
     </section>

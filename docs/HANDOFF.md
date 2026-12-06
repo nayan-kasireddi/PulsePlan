@@ -122,7 +122,7 @@ accounts left.
 6. Don't deploy publicly with real biometric data, or incur charges, without the study team's OK.
 
 ## 9. Machine-learning next step
-- Code: `src/server/model/adapter.ts`. Contract: `docs/MODEL_CONTRACT.md` (schema `0.1-proposed`).
+- Code: `src/server/model/adapter.ts`. Contract: `docs/MODEL_CONTRACT.md` (schema `0.2`: sends check-in history; Green Light learns from it). Activity advice: `/api/advise`.
 - Run the model as a small HTTP service:
   1. Set `READINESS_MODEL_MODE=remote`, `READINESS_MODEL_URL=http://…/predict` and optionally `READINESS_MODEL_TOKEN`.
   2. Pulse Plan POSTs the participant's recent pseudonymous features (8 s timeout, no retries).
