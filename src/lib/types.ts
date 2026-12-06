@@ -262,3 +262,27 @@ export interface ReadinessPrediction {
   evaluation: Record<string, unknown> | null;
   message: string;
 }
+
+/**
+ * Green Light activity check (experimental; Arjun's service, explanation written by Gemini).
+ * Kept separate from the Sensor Bio recovery score, the readiness model and self-reports.
+ */
+export interface GreenLightResult {
+  status: "available" | "insufficient_data" | "error" | "not_configured";
+  verdict: "GO" | "MODIFY" | "WAIT" | null;
+  /** Fixed-rule reason for the verdict (from Green Light, not from the AI). */
+  reason: string | null;
+  /** AI-written explanation (markdown-ish text from Gemini), shown as plain text. */
+  explanation: string | null;
+  /** Green Light's experimental 0–100 prototype score (not the Sensor Bio recovery score). */
+  score: number | null;
+  model: string | null;
+  message: string;
+  date: string;
+  activity: string;
+  durationMins: number;
+  /** Which of the person's measurements were compared with their baseline. */
+  metricsUsed: string[];
+  assessedAt: string;
+  disclaimer: string;
+}

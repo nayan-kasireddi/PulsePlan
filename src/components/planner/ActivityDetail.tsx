@@ -6,6 +6,7 @@ import { Icon } from "../Icon";
 import { addDays, clockLabel, durationLabel } from "@/lib/time";
 import { variantOf } from "@/lib/scheduler";
 import { comparisonShort, latest } from "@/lib/derive";
+import { GreenLight } from "./GreenLight";
 
 /** Average minutes asleep over measured main sleeps in the last 7 nights (null if none). */
 function recentAvgSleep(sleep: SleepSession[], today: string): { avg: number; n: number } | null {
@@ -80,6 +81,8 @@ export function ActivityDetail({
           </div>
           <p className="ad-foot">Recent measurements only, not a safety check.</p>
         </section>
+
+        <GreenLight key={`${activity.id}:${v.durationMins}:${activity.title}`} activity={activity.title} durationMins={v.durationMins} />
 
         {plan && (
           <section className="ad-tonight">

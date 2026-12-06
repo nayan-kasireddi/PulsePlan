@@ -29,6 +29,11 @@ replies `model_pending` and the app shows "Readiness model coming soon". Render'
 after ~15 min idle and Pulse Plan waits 8 s, so the first request after a quiet spell can show
 "model unavailable".
 
+Green Light activity check (Plan → open an activity → "Check with Green Light") uses the same
+service and token automatically (`{origin of READINESS_MODEL_URL}/readiness/interpret`); set
+`GREEN_LIGHT_URL` only to point it elsewhere. Each new answer spends Gemini credit on Arjun's Google
+project; answers are cached per day and capped at 20 per person per day.
+
 Optional: `VAPID_*`.
 Not needed on Vercel: `SENSORBIO_SDK_KEY`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_DB_*`.
 
