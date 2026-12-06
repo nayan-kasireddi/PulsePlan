@@ -61,6 +61,13 @@ def test_verdicts():
     assert tired["verdict"] == "no" and tired["adjustment"]["intensity"] == "light", tired
     meh = advice(asleep_minutes_last_night=420, recovery_score=72)
     assert meh["verdict"] == "caution" and meh["adjustment"]["intensity"] == "moderate", meh
+    # Taking the easier version gets a yes, so it never keeps stepping down.
+    easier = advisor.advise({"activity": {"title": "Run", "intensity": "moderate", "duration_minutes": meh["adjustment"]["duration_minutes"], "exercise": True},
+                             "band": {"sleep_target_minutes": 480, "asleep_minutes_last_night": 420, "recovery_score": 72}, "readiness": {}, "survey": {}})
+    assert easier["verdict"] == "yes", easier
+    # Weaker day: the suggestion skips straight to the level that is a yes.
+    weak = advice(asleep_minutes_last_night=360, recovery_score=72, pred=5.4)
+    assert weak["verdict"] == "caution" and weak["adjustment"]["intensity"] == "light", weak
     walk = advice("light", asleep_minutes_last_night=300, recovery_score=40)
     assert walk["verdict"] == "yes", walk
     unknown = advice()

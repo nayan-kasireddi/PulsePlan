@@ -75,7 +75,8 @@ def readiness_signal(readiness, survey_today):
     pred = _num((readiness or {}).get("predicted"))
     if pred is not None:
         n = (readiness or {}).get("labels_used") or 0
-        how = f"learned from {n} check-ins" if n else "starter estimate"
+        kind = "synthetic demo check-ins" if (readiness or {}).get("label_source") == "synthetic" else "your check-ins"
+        how = f"learned from {n} {kind}" if n else "starter estimate, learns from your check-ins"
         return pred, "model", f"Model predicts {pred:.1f}/10 readiness ({how})."
     return None, None, "No readiness estimate yet."
 
@@ -111,36 +112,44 @@ def advise(payload):
     if energy is not None and energy <= 3:
         reasons.append({"text": f"Low energy last night ({energy:.0f}/10).", "tone": "warn", "source": "check-in"})
         weak += 0.5
-    if duration >= 90 and intensity != "light":
-        weak += 0.5
-
     # Timing: hard sessions that end close to bedtime.
     before_wind = _num(act.get("minutes_before_winddown"))
-    timing_warn = intensity == "vigorous" and before_wind is not None and before_wind < 90
 
-    if not exercise or intensity == "light":
-        verdict = "caution" if weak >= 3 else "yes"
-    elif intensity == "moderate":
-        verdict = "no" if weak >= 2.5 else "caution" if weak >= 1 else "yes"
-    else:
-        verdict = "no" if weak >= 2 else "caution" if weak >= 0.5 else "yes"
+    def decide(level, mins):
+        w = weak + (0.5 if mins >= 90 and level != "light" else 0.0)
+        if not exercise or level == "light":
+            v = "caution" if w >= 3 else "yes"
+        elif level == "moderate":
+            v = "no" if w >= 2.5 else "caution" if w >= 1 else "yes"
+        else:
+            v = "no" if w >= 2 else "caution" if w >= 0.5 else "yes"
+        if exercise and soreness is not None and soreness >= 8 and level != "light":
+            v = "no"
+        if level == "vigorous" and before_wind is not None and before_wind < 90 and v == "yes":
+            v = "caution"
+        return v
+
+    verdict = decide(intensity, duration)
     if exercise and soreness is not None and soreness >= 8 and intensity != "light":
-        verdict = "no"
         reasons.append({"text": f"Very sore today ({soreness:.0f}/10).", "tone": "bad", "source": "check-in"})
-    if timing_warn and verdict == "yes":
-        verdict = "caution"
-    if timing_warn:
+    if intensity == "vigorous" and before_wind is not None and before_wind < 90:
         reasons.append({"text": "It ends close to your wind-down, which can make it harder to fall asleep.", "tone": "warn", "source": "plan"})
 
+    # Easier version: the first lower intensity (and shorter length) that would get a "yes".
     adjust = None
-    if verdict == "caution" and exercise and intensity != "light":
-        adjust = {
-            "intensity": INTENSITY_ORDER[INTENSITY_ORDER.index(intensity) - 1],
-            "duration_minutes": max(15, int(round(duration * 0.7 / 5) * 5)),
-            "text": "Keep it easier: lower the intensity and shorten it a little.",
-        }
-    elif verdict == "no" and exercise:
-        adjust = {"intensity": "light", "duration_minutes": min(30, duration), "text": "Swap it for an easy walk or mobility session today."}
+    if verdict != "yes" and exercise:
+        for level in reversed(INTENSITY_ORDER[:INTENSITY_ORDER.index(intensity)]):
+            mins = max(15, int(round(duration * 0.7 / 5) * 5)) if verdict == "caution" else min(30, duration)
+            if level == "light":
+                mins = min(mins, 30)
+            if decide(level, mins) == "yes":
+                text = "Swap it for an easy walk or mobility session today." if level == "light" and verdict == "no" else "Keep it easier: lower the intensity and shorten it a little."
+                adjust = {"intensity": level, "duration_minutes": mins, "text": text}
+                break
+        if adjust is None and intensity == "light":
+            adjust = {"intensity": "light", "duration_minutes": min(20, duration), "text": "Keep it short and gentle, and stop if you feel worse."}
+        elif adjust is None:
+            adjust = {"intensity": "light", "duration_minutes": min(20, duration), "text": "Rest is the better choice today; at most a short, gentle walk."}
 
     label = {"yes": "Yes, go for it", "caution": "Maybe, with caution", "no": "Not today"}[verdict]
     return {
