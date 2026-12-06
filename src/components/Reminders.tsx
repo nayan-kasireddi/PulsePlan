@@ -1,14 +1,16 @@
 "use client";
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { useApp } from "./AppState";
-import { clockLabel, localMinutes } from "@/lib/time";
+import { clockLabel, localMinutes, todayIn } from "@/lib/time";
+import { computeSleepTargets } from "@/lib/sleep";
 
 /**
  * Sleep reminders.
  * Channels: (1) in-app while Pulse Plan is open; (2) browser Notification API while the tab is
  * open and only after the user clicks "Enable notifications"; (3) optional Web Push when the server
  * has VAPID keys (closed-app; setup required); (4) downloadable .ics as a calendar fallback.
- * Reminders are derived from the ACCEPTED plan. When the accepted plan changes, outdated timers are
+ * Reminders are derived from the ACCEPTED plan (or, before anything is saved today, from today's
+ * suggested bedtime, so reminders work straight after setup). When the plan changes, outdated timers are
  * cleared and replaced. Missed reminders (app closed at the time) are reported, not fired late.
  */
 export interface ReminderItem {
@@ -79,9 +81,17 @@ const MISSED_AFTER = 30 * 60000; // if we only notice a reminder >30 min late, r
 
 export function ReminderEngine() {
   const { data, toast } = useApp();
-  const accepted = data?.accepted ?? null;
   const n = data?.settings.notifications;
   const tz = data?.settings.timeZone ?? "UTC";
+  // No saved plan yet (e.g. right after setup): remind from today's suggested bedtime instead.
+  const s = data?.settings;
+  const fallbackKey = !data?.accepted && data && s && data.date === todayIn(tz) ? `${data.date}|${data.planner?.wakeTomorrow ?? s.wakeTime}|${s.sleepTargetMins}|${s.fallAsleepMins}|${s.notifications.windDownLeadMins}` : null;
+  const fallback = useMemo(() => {
+    if (!fallbackKey || !data || !s) return null;
+    const t = computeSleepTargets({ planDate: data.date, timeZone: tz, wakeTomorrow: data.planner?.wakeTomorrow ?? s.wakeTime, sleepTargetMins: s.sleepTargetMins, fallAsleepMins: s.fallAsleepMins, windDownLeadMins: s.notifications.windDownLeadMins });
+    return { date: data.date, windDownUtc: t.windDownUtc, inBedTargetUtc: t.inBedUtc, acceptedAt: -t.inBedUtc }; // negative version: never equals a real save
+  }, [fallbackKey]);
+  const accepted = data?.accepted ?? fallback;
   const toastRef = useRef(toast);
   toastRef.current = toast;
 
