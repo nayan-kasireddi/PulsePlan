@@ -91,3 +91,9 @@ export function listDocs<T>(userKey: string, profileId: string, kind: string): {
   const rows = getDb().prepare("SELECT key, json FROM user_docs WHERE user_key=? AND profile_id=? AND kind=? ORDER BY key").all(userKey, profileId, kind) as { key: string; json: string }[];
   return rows.map((r) => ({ key: r.key, value: JSON.parse(r.json) as T }));
 }
+
+/** Delete every saved document (settings, plans, check-ins, push subscriptions) for one browser key. */
+export function deleteUserDocs(userKey: string): number {
+  const r = getDb().prepare("DELETE FROM user_docs WHERE user_key=?").run(userKey);
+  return Number(r.changes ?? 0);
+}

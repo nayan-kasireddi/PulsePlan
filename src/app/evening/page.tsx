@@ -12,7 +12,7 @@ export default function EveningPage() {
     <div style={{ maxWidth: 640 }}>
       <h1 className="h1">Evening check-in</h1>
       <p className="muted" style={{ margin: "10px 0 28px" }}>{formatDate(data!.date, { weekday: "long", month: "long", day: "numeric" })} · 30 seconds</p>
-      <EveningForm onDone={() => { toast({ title: "Evening check-in saved", body: "Sleep well." }); router.push("/today"); }} />
+      <EveningForm onDone={() => { toast({ title: "Evening check-in saved", body: "Sleep well." }); router.push("/home"); }} />
     </div>
   );
 }

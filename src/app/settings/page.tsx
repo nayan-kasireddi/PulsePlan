@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { api, useApp } from "@/components/AppState";
 import { Icon } from "@/components/Icon";
 import { Notice, Prov } from "@/components/ui";
@@ -189,6 +190,47 @@ function DataSource() {
   );
 }
 
+/** Wipe this browser's saved setup, plans and check-ins and run the first-time setup again. */
+function StartOver() {
+  const { reload, toast } = useApp();
+  const router = useRouter();
+  const [armed, setArmed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { if (!armed) return; const t = setTimeout(() => setArmed(false), 6000); return () => clearTimeout(t); }, [armed]);
+  const go = async () => {
+    setBusy(true);
+    try {
+      await api("/api/reset", { method: "POST" });
+      try { localStorage.removeItem("pp.reminders.v1"); sessionStorage.removeItem("pp.intro"); sessionStorage.removeItem("pp.demo"); } catch {}
+      await reload();
+      router.replace("/welcome");
+    } catch (e) {
+      toast({ title: "Could not start over", body: (e as Error).message, tone: "bad" });
+      setBusy(false);
+      setArmed(false);
+    }
+  };
+  return (
+    <div className="startover card">
+      <span className="startover-icon" aria-hidden><Icon name="reset" size={26} /></span>
+      <div>
+        <h3 className="h3">Start over as a new user</h3>
+        <p className="small muted" style={{ marginTop: 4 }}>Clears your setup, plans and check-ins on this browser, then plays the intro and setup again. Band data is not deleted.</p>
+      </div>
+      <div className="row">
+        {!armed ? (
+          <button className="btn" onClick={() => setArmed(true)}><Icon name="reset" size={18} /> Start over</button>
+        ) : (
+          <>
+            <button className="btn btn-danger-solid" onClick={go} disabled={busy} autoFocus>{busy ? "Clearing…" : "Yes, clear and restart"}</button>
+            <button className="btn btn-ghost" onClick={() => setArmed(false)} disabled={busy}>Cancel</button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function SettingsPage() {
   const { data, saveSettings, toast } = useApp();
   const [s, setS] = useState<UserSettings>(data!.settings);
@@ -200,7 +242,7 @@ export default function SettingsPage() {
   return (
     <div style={{ maxWidth: 820 }}>
       <h1 className="h1">Settings</h1>
-      
+      <div style={{ marginTop: 28 }}><StartOver /></div>
 
       <section className="section" style={{ marginTop: 36 }} aria-labelledby="sleep-h">
         <h2 id="sleep-h" className="h2" style={{ marginBottom: 16 }}>Sleep</h2>

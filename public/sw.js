@@ -6,5 +6,5 @@ self.addEventListener("push", (event) => {
 });
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  event.waitUntil(self.clients.openWindow("/today"));
+  event.waitUntil(self.clients.openWindow("/home"));
 });

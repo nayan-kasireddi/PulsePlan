@@ -2,6 +2,14 @@ import { useId } from "react";
 /** Authored icon set: 24px grid, 1.75 stroke, round caps. Decorative by default (aria-hidden). */
 const P: Record<string, string> = {
   today: "M4 7h16M4 7v12h16V7M8 3v4M16 3v4M8 12h3",
+  home: "M3.5 11L12 4l8.5 7M6 9.5V20h4.5v-5.5h3V20H18V9.5",
+  back: "M15 5l-7 7 7 7",
+  heart: "M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.3 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z",
+  wave: "M2 12c2.5-5 4.5-5 6 0s3.5 5 6 0 4.5-5 8 0",
+  steps: "M7 3.5c2 0 2.8 2.4 2.5 5S8.2 12 7 12 4.4 10.7 4.4 8.3 5.2 3.5 7 3.5zM16.5 9c1.8 0 2.6 2.2 2.3 4.6s-1.3 3.4-2.4 3.4-2.4-1.2-2.4-3.4S14.8 9 16.5 9zM5 15h4M14.5 20.5h4",
+  play: "M8 5.5v13l10.5-6.5z",
+  reset: "M4 12a8 8 0 1 0 2.3-5.7M4 4v5h5",
+  list: "M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01",
   planner: "M4 5h16M4 12h10M4 19h7M17 15l3 3-3 3",
   trends: "M3 17l5-6 4 3 5-8 4 5",
   settings: "M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1",

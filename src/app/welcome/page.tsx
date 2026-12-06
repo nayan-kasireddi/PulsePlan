@@ -4,7 +4,8 @@ import { useRouter } from "next/navigation";
 import { useApp } from "@/components/AppState";
 import { Icon, PulseMark } from "@/components/Icon";
 import { ActivityImage } from "@/components/ui";
-import { Ambient, CountUp, useFloat, useLogoDraw } from "@/components/fx";
+import { Ambient, BandShowcase, CountUp, Tagline, useLogoDraw } from "@/components/fx";
+import { DemoReel } from "@/components/Demo";
 import { gsap, useGSAP } from "@/components/motion";
 import { zoneOptions } from "@/components/SettingsForm";
 import { ACTIVITIES, ACTIVITY_KINDS } from "@/lib/activities";
@@ -49,10 +50,8 @@ function Toggle({ on, set, title, sub }: { on: boolean; set: (v: boolean) => voi
 
 function HeroArt({ bedtime }: { bedtime: string }) {
   const logo = useRef<HTMLDivElement>(null);
-  const band = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLDivElement>(null);
   useLogoDraw(logo);
-  useFloat(band, 14);
   useGSAP(() => {
     const mm = gsap.matchMedia();
     mm.add("(prefers-reduced-motion: no-preference)", () => {
@@ -66,7 +65,7 @@ function HeroArt({ bedtime }: { bedtime: string }) {
       <div className="halo" />
       <div className="orbit big"><i /><i /><i /></div>
       <div ref={logo} className="welcome-logo"><PulseMark size={132} /></div>
-      <div ref={band} className="band welcome-band"><img src="/images/brand/band.webp" alt="" width={404} height={618} /></div>
+      <BandShowcase size={240} className="welcome-band" />
       <span className="float-chip c1"><Icon name="moon" size={16} /> Bed {bedtime}</span>
       <span className="float-chip c2"><Icon name="pulse" size={16} /> HRV 58 ms</span>
       <span className="float-chip c3"><Icon name="clock" size={16} /> Run 5:15 pm</span>
@@ -81,6 +80,10 @@ export default function Welcome() {
   const [step, setStep] = useState(0); // 0 intro, 1–3 steps, 4 result
   const [tzOpen, setTzOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [demo, setDemo] = useState(false);
+  useEffect(() => {
+    try { if (!sessionStorage.getItem("pp.demo")) setDemo(true); } catch {}
+  }, []);
   const panel = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!data) return;
@@ -95,7 +98,7 @@ export default function Welcome() {
       gsap.from(el.querySelectorAll("[data-in]"), { opacity: 0, y: 22, stagger: 0.07, duration: 0.6, ease: "expo.out", clearProps: "opacity,transform" });
     });
     return () => mm.revert();
-  }, { dependencies: [step, !!s], scope: panel });
+  }, { dependencies: [step, !!s, demo], scope: panel });
   if (!data || !s) return <main className="welcome"><Ambient /><div className="skeleton" style={{ height: 300, margin: 48 }} /></main>;
 
   const sug = data.sleepSuggestion;
@@ -108,8 +111,10 @@ export default function Welcome() {
     setSaving(true);
     const ok = await saveSettings({ ...s, sleepMode: "auto", onboarded: true });
     setSaving(false);
-    if (ok) router.replace("/today");
+    if (ok) router.replace("/home");
   };
+
+  if (demo && step === 0) return <main className="welcome"><Ambient /><DemoReel onDone={() => setDemo(false)} /></main>;
 
   return (
     <main className="welcome">
@@ -121,6 +126,7 @@ export default function Welcome() {
           <div className="welcome-step">
             <span className="eyebrow" data-in>Initial setup</span>
             <h1 className="welcome-h" data-in>Your day, planned around your sleep.</h1>
+            <div data-in><Tagline size="lg" /></div>
             <p className="lede" data-in>Answer 3 quick questions. We’ll suggest a bedtime from your band data and fit your plans around it.</p>
             <ol className="setup-list" data-in>
               <li><span><Icon name="sun" /></span>When you wake up</li>
@@ -128,7 +134,7 @@ export default function Welcome() {
               <li><span><Icon name="bell" /></span>Your reminders</li>
             </ol>
             <button className="btn btn-primary btn-xl" data-in onClick={() => setStep(1)}>Let’s set up <Icon name="arrowRight" /></button>
-            <p className="tiny muted" data-in>About 1 minute · change anything later in Settings</p>
+            <p className="tiny muted" data-in>About 1 minute · change anything later in Settings · <button type="button" className="linklike" onClick={() => setDemo(true)}><Icon name="play" size={12} /> Watch the intro again</button></p>
           </div>
         )}
 

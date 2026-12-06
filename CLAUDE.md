@@ -22,3 +22,4 @@
 - Motion: GSAP via `useGSAP`/`gsap.matchMedia`, respect `prefers-reduced-motion`, transform/opacity, clean up on unmount.
 - Imagery: Unsplash License stock (see `public/images/CREDITS.md`), never presented as participants. The Sensor Bio band render in `public/images/brand/` is Sensor Bio's; confirm permission before public use.
 - Sleep length is suggested, not asked (`suggestSleep()` rules S1–S4 in `docs/PLANNING_RULES.md`); `sleepMode: "manual"` is the opt-out in Settings.
+- Home tab is `/home` (`/today` redirects). The tagline "Planner backed by your biometrics" appears word for word (rail, Home hero, marquee, welcome, demo). Settings → "Start over" calls `POST /api/reset`, which deletes only this browser's `user_docs` (never measurements or profiles) and reruns the intro demo + setup.

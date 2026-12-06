@@ -37,3 +37,5 @@ export async function putDoc(userKey: string, profileId: string, kind: string, k
 export async function listDocs<T>(userKey: string, profileId: string, kind: string): Promise<{ key: string; value: T }[]> {
   return useSupa() ? supa.listDocs<T>(userKey, profileId, kind) : (await lite()).listDocs<T>(userKey, profileId, kind);
 }
+/** Removes only this browser's own documents; measurements and profiles are untouched. */
+export const deleteUserDocs = async (userKey: string): Promise<number> => (useSupa() ? supa.deleteUserDocs(userKey) : (await lite()).deleteUserDocs(userKey));

@@ -8,11 +8,11 @@ import { ReminderEngine } from "./Reminders";
 import { EvidenceDrawer } from "./Evidence";
 import { Prov } from "./ui";
 import { gsap, prefersReducedMotion } from "./motion";
-import { Ambient } from "./fx";
+import { Ambient, Tagline, usePointerFx } from "./fx";
 import { SOURCE_LABEL } from "@/lib/types";
 
 const NAV = [
-  { href: "/today", label: "Today", icon: "today" },
+  { href: "/home", label: "Home", icon: "home" },
   { href: "/planner", label: "Plan", icon: "planner" },
   { href: "/trends", label: "Trends", icon: "trends" },
   { href: "/settings", label: "Settings", icon: "settings" },
@@ -95,6 +95,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const { data, error, loading, reload, setEvidenceOpen } = useApp();
   const active = (href: string) => (path === href || path.startsWith(href + "/") ? "page" : undefined);
+  const here = NAV.find((n) => active(n.href));
+  usePointerFx();
 
   useEffect(() => {
     if (data && !data.settings.onboarded && path !== "/welcome") router.replace("/welcome");
@@ -109,10 +111,11 @@ export function Shell({ children }: { children: React.ReactNode }) {
       <a href="#main" className="sr-only">Skip to content</a>
       <BrandIntro />
       <aside className="rail">
-        <Link href="/today" className="wordmark" aria-label="Pulse Plan home">
+        <Link href="/home" className="wordmark" aria-label="Pulse Plan home">
           <PulseMark size={34} />
           <span className="display">Pulse <span style={{ color: "var(--orange)" }}>Plan</span></span>
         </Link>
+        <Tagline size="sm" className="rail-tag" />
         <nav className="nav" aria-label="Main">
           {NAV.map((n) => (
             <Link key={n.href} href={n.href} aria-current={active(n.href)}>
@@ -135,7 +138,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       </aside>
       <main id="main" className="main">
         <div className="mobile-head">
-          <Link href="/today" className="wordmark" aria-label="Pulse Plan home">
+          <Link href="/home" className="wordmark" aria-label="Pulse Plan home">
             <PulseMark size={26} />
             <span className="display" style={{ fontSize: "1.4rem" }}>Pulse <span style={{ color: "var(--orange)" }}>Plan</span></span>
           </Link>
@@ -156,7 +159,15 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <div className="skeleton" style={{ height: 120 }} />
           </div>
         ) : (
-          children
+          <>
+            {here?.href !== "/home" && (
+              <nav className="crumb" aria-label="Breadcrumb">
+                <Link href="/home" className="back-home magnetic"><Icon name="back" size={18} /> Home</Link>
+                {here && <span className="crumb-here" aria-current="page">{here.label}</span>}
+              </nav>
+            )}
+            {children}
+          </>
         )}
       </main>
       <nav className="tabbar" aria-label="Main">

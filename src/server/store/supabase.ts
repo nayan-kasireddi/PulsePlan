@@ -106,6 +106,12 @@ export async function listDocs<T>(userKey: string, profileId: string, kind: stri
   return rows.map((r) => ({ key: r.key, value: r.data }));
 }
 
+/** Delete every saved document (settings, plans, check-ins, push subscriptions) for one browser key. */
+export async function deleteUserDocs(userKey: string): Promise<number> {
+  const rows = check(await sb().from("user_docs").delete().eq("user_key", userKey).select("key"), "deleting saved data") as { key: string }[] | null;
+  return rows?.length ?? 0;
+}
+
 /* ------------------------------ identity map ------------------------------ */
 // pseudonym -> external id (Sensor Bio user id, or the identity column of an import).
 // Table is RLS-locked like the others; this is the only place real identifiers live.

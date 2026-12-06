@@ -22,6 +22,11 @@ export function pushStatus() {
   };
 }
 
+/** Drop any in-process reminder timers for this browser key (used by "Start over"). */
+export function cancelScheduled(uid: string) {
+  for (const [k, list] of timers) if (k.startsWith(`${uid}:`)) { list.forEach(clearTimeout); timers.delete(k); }
+}
+
 export async function saveSubscription(uid: string, profileId: string, sub: Sub) {
   await putDoc(uid, profileId, "push_sub", sub.endpoint.slice(-64), sub);
 }

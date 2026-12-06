@@ -40,7 +40,7 @@ function useTypewriter(active: boolean) {
   return text;
 }
 
-export function QuickAdd() {
+export function QuickAdd({ onPlanner = false }: { onPlanner?: boolean }) {
   const { data, acceptPlan, toast } = useApp();
   const d = data!;
   const s = d.settings;
@@ -84,7 +84,7 @@ export function QuickAdd() {
   return (
     <section className="qa card" aria-labelledby="qa-h">
       <div className="qa-glow" aria-hidden />
-      <h2 id="qa-h" className="qa-title">What do you want to do today?</h2>
+      <h2 id="qa-h" className="qa-title">{onPlanner ? "Type it. We’ll find the time." : "What do you want to do today?"}</h2>
       <form className="qa-form" onSubmit={(e) => { e.preventDefault(); run(text); }}>
         <label htmlFor="qa-input" className="sr-only">Describe an activity, for example “45 min run after class”</label>
         <input
@@ -98,7 +98,7 @@ export function QuickAdd() {
           autoComplete="off"
           maxLength={80}
         />
-        <button className="btn btn-primary qa-go" disabled={!text.trim()} aria-label="Find a time">
+        <button className="btn btn-primary qa-go magnetic" disabled={!text.trim()} aria-label="Find a time">
           <span className="hide-mobile">Find a time</span> <Icon name="arrowRight" />
         </button>
       </form>
@@ -123,13 +123,13 @@ export function QuickAdd() {
                 <p className="small" data-pop>{rec.reason}</p>
                 <div className="row" data-pop style={{ marginTop: 4 }}>
                   <button className="btn btn-primary" onClick={add} disabled={saving}><Icon name="plus" /> {saving ? "Adding…" : "Add to my day"}</button>
-                  <Link className="btn btn-ghost" href="/planner">Pick another time</Link>
+                  {!onPlanner && <Link className="btn btn-ghost" href="/planner">Pick another time</Link>}
                 </div>
               </>
             ) : (
               <>
                 <p className="small" data-pop>{rec.reason}</p>
-                <div className="row" data-pop><Link className="btn" href="/planner">Open the planner</Link></div>
+                {!onPlanner && <div className="row" data-pop><Link className="btn" href="/planner">Open the planner</Link></div>}
               </>
             )}
           </div>

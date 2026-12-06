@@ -1,49 +1,49 @@
 "use client";
-import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Flip } from "gsap/Flip";
 import { useApp, type PlannerDoc } from "@/components/AppState";
-import { gsap, prefersReducedMotion } from "@/components/motion";
+import { gsap, prefersReducedMotion, useGSAP } from "@/components/motion";
 import { Icon } from "@/components/Icon";
-import { Notice, Prov, TimeInput } from "@/components/ui";
+import { Drawer, Notice, Prov, TimeInput } from "@/components/ui";
+import { QuickAdd } from "@/components/QuickAdd";
 import { Timeline } from "@/components/planner/Timeline";
 import { ActivityForm, FixedEventForm } from "@/components/planner/Editors";
 import { ActivityDetail } from "@/components/planner/ActivityDetail";
 import { evaluateCurrent, planDay, variantOf } from "@/lib/scheduler";
 import { applyChange, changeKey, emptyDoc, exampleDoc } from "@/lib/plannerDoc";
-import { clockLabel, durationLabel, formatDate, localMinutes, todayIn } from "@/lib/time";
+import { clockLabel, durationLabel, localMinutes, todayIn } from "@/lib/time";
 import { latest } from "@/lib/derive";
+import { ACTIVITIES } from "@/lib/activities";
 import type { FixedEvent, FlexibleActivity, PlanChange, PlanInput } from "@/lib/types";
 
 gsap.registerPlugin(Flip);
 
 const CHANGE_LABEL: Record<PlanChange["type"], string> = {
-  placed: "Placed",
-  moved: "Moved",
-  lighter_alternative: "Your shorter / lighter option",
-  unscheduled: "Could not fit",
-  conflict: "Conflict",
+  placed: "Free time found",
+  moved: "Better time",
+  lighter_alternative: "Shorter option fits",
+  unscheduled: "Doesn’t fit today",
+  conflict: "Clash",
   consider_alternative: "Worth considering",
 };
 const CHANGE_ICON: Record<PlanChange["type"], string> = { placed: "plus", moved: "clock", lighter_alternative: "down", unscheduled: "alert", conflict: "alert", consider_alternative: "info" };
+const CAT_LABEL: Record<FixedEvent["category"], string> = { class: "Class", work: "Work", meeting: "Meeting", appointment: "Appointment", other: "Commitment" };
 
-type Step = { label: string; state: "todo" | "active" | "done" };
+type Row =
+  | { kind: "fixed"; id: string; start: number; end: number; title: string; sub: string; item: FixedEvent }
+  | { kind: "flex"; id: string; start: number; end: number; title: string; sub: string; item: FlexibleActivity; conflict: boolean };
 
 function PlannerInner() {
   const { data, savePlanner, acceptPlan, toast } = useApp();
-  const params = useSearchParams();
   const settings = data!.settings;
   const date = data!.date;
   const doc: PlannerDoc = data!.planner && data!.planner.date === date ? data!.planner : emptyDoc(date, settings);
   const [editing, setEditing] = useState<{ type: "fixed" | "activity"; id?: string } | null>(null);
-  const [tab, setTab] = useState<"commitments" | "activities">("commitments");
-  const [view, setView] = useState<"plan" | "proposed" | "compare">("plan");
-  const [ran, setRan] = useState(false);
-  const [steps, setSteps] = useState<Step[] | null>(null);
+  const [view, setView] = useState<"list" | "timeline">("list");
   const [detailId, setDetailId] = useState<string | null>(null);
-  const progressRef = useRef<HTMLDivElement>(null);
+  const [busy, setBusy] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
   const flipState = useRef<Flip.FlipState | null>(null);
-  const timelineRef = useRef<HTMLDivElement>(null);
 
   const input: PlanInput = { date, timeZone: settings.timeZone, dayStart: doc.dayStart, wakeTomorrow: doc.wakeTomorrow, fixed: doc.fixed, flexible: doc.flexible };
   const checkIn = data!.checkIn;
@@ -61,325 +61,244 @@ function PlannerInner() {
   const isToday = date === todayIn(settings.timeZone);
   const nowPos = isToday ? localMinutes(Date.now(), settings.timeZone) : null;
 
-  // Animate timeline rearrangement (Flip) after state changes.
+  /* ---------------- motion ---------------- */
+  useGSAP(() => {
+    const mm = gsap.matchMedia();
+    mm.add("(prefers-reduced-motion: no-preference)", () => {
+      gsap.from(".plan-head .w", { yPercent: 115, duration: 1, ease: "expo.out", stagger: 0.06 });
+      gsap.from("[data-reveal]", { opacity: 0, y: 34, duration: 0.9, stagger: 0.08, ease: "expo.out", clearProps: "opacity,transform" });
+      gsap.from(".sb-item, .sg-card", { opacity: 0, x: -18, duration: 0.6, stagger: 0.04, ease: "expo.out", delay: 0.35, clearProps: "opacity,transform" });
+    });
+    return () => mm.revert();
+  }, { scope: root });
+
   useLayoutEffect(() => {
-    if (flipState.current && timelineRef.current && !prefersReducedMotion()) {
-      Flip.from(flipState.current, { duration: 0.5, ease: "expo.out", targets: timelineRef.current.querySelectorAll("[data-flip-id]"), absolute: false, nested: true });
-    }
+    const st = flipState.current;
     flipState.current = null;
+    if (!st || !root.current || prefersReducedMotion()) return;
+    Flip.from(st, {
+      targets: root.current.querySelectorAll("[data-flip-id]"),
+      duration: 0.6,
+      ease: "expo.out",
+      absolute: false,
+      nested: true,
+      onEnter: (els) => gsap.fromTo(els, { opacity: 0, scale: 0.92, y: 12 }, { opacity: 1, scale: 1, y: 0, duration: 0.55, ease: "back.out(1.6)" }),
+    });
   });
   const captureFlip = () => {
-    if (timelineRef.current) flipState.current = Flip.getState(timelineRef.current.querySelectorAll("[data-flip-id]"));
+    if (root.current) flipState.current = Flip.getState(root.current.querySelectorAll("[data-flip-id]"));
   };
 
-  const update = useCallback((d: PlannerDoc, flip = true) => {
-    if (flip) captureFlip();
-    savePlanner(d);
-  }, [savePlanner]);
-
-  // Plan generation with progress tied to the real work (context fetch, scheduling, saving).
-  const run = useCallback(async () => {
-    const s: Step[] = [
-      { label: "Loading today’s measurements and check-in", state: "active" },
-      { label: "Placing commitments and buffers", state: "todo" },
-      { label: `Reserving your sleep opportunity (${durationLabel(settings.sleepTargetMins)} target)`, state: "todo" },
-      { label: `Fitting ${doc.flexible.length} flexible ${doc.flexible.length === 1 ? "activity" : "activities"}`, state: "todo" },
-      { label: "Saving the draft", state: "todo" },
-    ];
-    setSteps([...s]);
-    const bar = progressRef.current?.firstElementChild as HTMLElement | null;
-    const advance = (i: number) => {
-      s.forEach((x, j) => (x.state = j < i ? "done" : j === i ? "active" : "todo"));
-      setSteps([...s]);
-      if (bar) gsap.to(bar, { scaleX: i / s.length, duration: prefersReducedMotion() ? 0 : 0.35, ease: "power2.out" });
-    };
-    await fetch("/api/model/readiness", { cache: "no-store" }).catch(() => null); // real context round-trip
-    advance(1);
-    await new Promise((r) => requestAnimationFrame(() => r(null)));
-    advance(2);
-    advance(3);
+  /* ---------------- saving ---------------- */
+  // Every add / remove / accept is saved as the day's plan, so Home and reminders stay in sync.
+  const save = useCallback(async (d: PlannerDoc, title: string, undo?: PlannerDoc) => {
     captureFlip();
-    setRan(true);
-    setView(window.matchMedia("(min-width: 1100px)").matches ? "compare" : "proposed");
-    advance(4);
-    await fetch("/api/planner", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(doc) }).catch(() => null);
-    advance(5);
-    setTimeout(() => setSteps(null), 900);
-  }, [doc, settings.sleepTargetMins]);
-
-  const autoRan = useRef(false);
-  useEffect(() => {
-    if (params.get("run") === "1" && !autoRan.current && doc.flexible.length) {
-      autoRan.current = true;
-      run();
-    }
-  }, [params, run, doc.flexible.length]);
-
-  const commit = async (d: PlannerDoc, message: string) => {
-    captureFlip();
+    setBusy(true);
     const acc = await acceptPlan(d);
-    if (acc) {
-      const tz = acc.timeZone;
-      toast({ title: message, body: `Reminders updated: wind-down ${clockLabel(localMinutes(acc.windDownUtc, tz))}, in bed ${clockLabel(localMinutes(acc.inBedTargetUtc, tz))}.` });
-    }
+    setBusy(false);
+    if (acc) toast({ title, body: `In bed by ${clockLabel(localMinutes(acc.inBedTargetUtc, acc.timeZone))}.`, actions: undo ? [{ label: "Undo", onClick: () => { captureFlip(); acceptPlan(undo); } }] : undefined });
+  }, [acceptPlan, toast]);
+  const draft = useCallback((d: PlannerDoc) => { captureFlip(); savePlanner(d); }, [savePlanner]);
+
+  const accept = (c: PlanChange) => save(applyChange(doc, c), `${c.title} added at ${c.to?.start != null ? clockLabel(c.to.start) : "its slot"}`, doc);
+  const skip = (c: PlanChange) => { captureFlip(); savePlanner({ ...doc, rejected: [...doc.rejected, changeKey(c)] }); };
+  const acceptAll = () => save(proposedDoc, `Added ${applicable.length} suggestion${applicable.length === 1 ? "" : "s"}`, doc);
+  const removeFixed = (f: FixedEvent) => save({ ...doc, fixed: doc.fixed.filter((x) => x.id !== f.id) }, `Removed ${f.title}`, doc);
+  const removeFlex = (f: FlexibleActivity) => save({ ...doc, flexible: doc.flexible.filter((x) => x.id !== f.id) }, `Removed ${f.title}`, doc);
+  const unplace = (f: FlexibleActivity) => save({ ...doc, flexible: doc.flexible.map((x) => (x.id === f.id ? { ...x, placedStart: null } : x)) }, `${f.title} taken off the schedule`, doc);
+
+  const saveFixed = (f: FixedEvent) => {
+    const exists = doc.fixed.some((x) => x.id === f.id);
+    setEditing(null);
+    save({ ...doc, fixed: exists ? doc.fixed.map((x) => (x.id === f.id ? f : x)) : [...doc.fixed, f] }, exists ? "Commitment updated" : `${f.title} added`, doc);
   };
-  const acceptOne = (c: PlanChange) => commit(applyChange(doc, c), `Accepted: ${c.title}`);
-  const rejectOne = (c: PlanChange) => update({ ...doc, rejected: [...doc.rejected, changeKey(c)] }, false);
-  const acceptAll = () => commit(proposedDoc, "Proposed plan accepted");
+  const saveActivity = (a: FlexibleActivity) => {
+    const exists = doc.flexible.some((x) => x.id === a.id);
+    setEditing(null);
+    save({ ...doc, flexible: exists ? doc.flexible.map((x) => (x.id === a.id ? a : x)) : [...doc.flexible, a] }, exists ? "Activity updated" : `${a.title} added. See the suggested time →`, doc);
+  };
+  const moveActivity = (id: string, start: number) => {
+    const f = doc.flexible.find((x) => x.id === id);
+    if (f) save({ ...doc, flexible: doc.flexible.map((x) => (x.id === id ? { ...x, placedStart: Math.max(0, start) } : x)) }, `${f.title} moved to ${clockLabel(start)}`, doc);
+  };
 
   const acceptedInBed = data!.accepted?.inBedTargetUtc ?? null;
   const bedtimeChanged = acceptedInBed != null && acceptedInBed !== current.targets.inBedUtc;
 
-  const detail = detailId ? doc.flexible.find((f) => f.id === detailId) ?? null : null;
-  const detailBlock = detail ? (view === "plan" ? current.blocks : proposedEval.blocks).find((b) => b.kind === "flexible" && b.refId === detail.id) ?? null : null;
+  /* ---------------- rows ---------------- */
+  const rows: Row[] = [
+    ...doc.fixed.map((f): Row => ({ kind: "fixed", id: f.id, start: f.start, end: f.end, title: f.title, sub: CAT_LABEL[f.category], item: f })),
+    ...doc.flexible.filter((f) => f.placedStart != null).map((f): Row => {
+      const v = variantOf(f);
+      return { kind: "flex", id: f.id, start: f.placedStart!, end: f.placedStart! + v.durationMins, title: f.title, sub: `${ACTIVITIES[f.kind].label}${v.id !== f.variants[0].id ? ` · ${v.label}` : ""}`, item: f, conflict: conflictIds.has(f.id) };
+    }),
+  ].sort((a, b) => a.start - b.start);
+  const unplaced = doc.flexible.filter((f) => f.placedStart == null);
+  const changeFor = (id: string) => applicable.find((c) => c.activityId === id) ?? null;
+  const empty = doc.fixed.length + doc.flexible.length === 0;
 
-  const columns =
-    view === "compare"
-      ? [
-          { key: "cur", title: "Your plan", blocks: current.blocks, conflictIds, draggable: true },
-          { key: "pro", title: "Proposed", aside: <Prov kind="plan">Suggestion</Prov>, blocks: proposedEval.blocks, changedIds },
-        ]
-      : view === "proposed"
-        ? [{ key: "pro", title: "Proposed", aside: <Prov kind="plan">Suggestion</Prov>, blocks: proposedEval.blocks, changedIds }]
-        : [{ key: "cur", title: "Your plan", blocks: current.blocks, conflictIds, draggable: true }];
+  const detail = detailId ? doc.flexible.find((f) => f.id === detailId) ?? null : null;
+  const detailBlock = detail ? current.blocks.find((b) => b.kind === "flexible" && b.refId === detail.id) ?? null : null;
   const firstStart = Math.min(doc.dayStart, ...current.blocks.filter((b) => b.kind !== "sleep").map((b) => b.start));
 
-  const moveActivity = (id: string, start: number) => {
-    const f = doc.flexible.find((x) => x.id === id);
-    if (!f) return;
-    update({ ...doc, flexible: doc.flexible.map((x) => (x.id === id ? { ...x, placedStart: Math.max(0, start) } : x)) });
-  };
-
-  const saveFixed = (f: FixedEvent) => {
-    const exists = doc.fixed.some((x) => x.id === f.id);
-    update({ ...doc, fixed: exists ? doc.fixed.map((x) => (x.id === f.id ? f : x)) : [...doc.fixed, f] });
-    setEditing(null);
-    toast({ title: exists ? "Commitment updated" : "Commitment added", body: "It stays fixed; the plan recalculates around it." });
-  };
-  const saveActivity = (a: FlexibleActivity) => {
-    const exists = doc.flexible.some((x) => x.id === a.id);
-    update({ ...doc, flexible: exists ? doc.flexible.map((x) => (x.id === a.id ? a : x)) : [...doc.flexible, a] });
-    setEditing(null);
-    toast({ title: exists ? "Activity updated" : "Activity added", body: exists ? undefined : "Run “Plan my day” to find it a slot, or drag it on the timeline." });
-  };
-
-  const agendaBlocks = (view === "plan" ? current.blocks : proposedEval.blocks).filter((b) => b.kind !== "buffer" && b.kind !== "recovery");
-
   return (
-    <div>
-      <header className="today-head" style={{ marginBottom: 28 }}>
+    <div ref={root} className="plan2">
+      {/* ---------------- header + bedtime summary ---------------- */}
+      <header className="plan-head" data-reveal>
         <div>
-          <h1 className="h1">Plan</h1>
-          <p className="muted small" style={{ marginTop: 8 }}>{formatDate(date)} · {settings.timeZone.replace(/_/g, " ")}</p>
-          <p className="lede">Add what you have to do and what you want to do. We fit it around your sleep.</p>
+          <h1 className="h1"><span className="mask"><span className="w">Plan</span></span>{" "}<span className="mask"><span className="w accent">your day</span></span></h1>
+          <p className="lede">Add or remove anything. We fit it around your sleep.</p>
         </div>
-        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-          <button className="btn btn-primary btn-lg" onClick={run} disabled={!doc.flexible.length} aria-describedby={!doc.flexible.length ? "run-hint" : undefined}>
-            <Icon name="planner" /> Plan my day
-          </button>
+        <div className="plan-sum" role="group" aria-label="Tonight">
+          <div className="ps-cell ps-wake">
+            <TimeInput id="wake-tomorrow" label="Wake tomorrow" minutes={doc.wakeTomorrow} onChange={(m) => draft({ ...doc, wakeTomorrow: m })} />
+          </div>
+          <div className="ps-cell"><span className="label">Wind down</span><b className="num">{clockLabel(current.windDownPos)}</b></div>
+          <div className="ps-cell ps-bed"><span className="label">In bed by</span><b className="num">{clockLabel(current.inBedPos)}</b></div>
         </div>
       </header>
-      {!doc.flexible.length && <p id="run-hint" className="hint" style={{ marginTop: -16, marginBottom: 20 }}>Add something you want to do first.</p>}
 
-      {steps && (
-        <div className="panel" style={{ marginBottom: 24 }} role="status" aria-live="polite">
-          <div className="progress" ref={progressRef}><div /></div>
-          <ol className="steps">
-            {steps.map((s) => (
-              <li key={s.label} data-state={s.state}>
-                <Icon name={s.state === "done" ? "check" : s.state === "active" ? "clock" : "arrowRight"} size={16} />
-                {s.label}
-              </li>
-            ))}
-          </ol>
+      <div data-reveal><QuickAdd onPlanner /></div>
+
+      {bedtimeChanged && (
+        <div style={{ marginBottom: 14 }} data-reveal>
+          <Notice tone="warn" icon="moon">
+            Your bedtime is now <strong>{clockLabel(current.inBedPos)}</strong> (saved: {clockLabel(localMinutes(acceptedInBed!, settings.timeZone))}).{" "}
+            <button className="btn btn-sm" style={{ marginLeft: 6 }} onClick={() => save(doc, "Plan saved")}>Save and update reminders</button>
+          </Notice>
+        </div>
+      )}
+      {current.conflicts.length > 0 && (
+        <div style={{ marginBottom: 14 }}>
+          <Notice tone="bad" icon="alert">
+            <strong>Two things overlap</strong>
+            <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>{current.conflicts.map((c) => <li key={c}>{c}</li>)}</ul>
+          </Notice>
         </div>
       )}
 
-      <div className="planner">
-        <aside className="inputs" aria-label="Plan inputs">
-          <div className="panel" style={{ display: "grid", gap: 14 }}>
-            <div className="grid-2">
-              <TimeInput id="wake-tomorrow" label="Tomorrow’s wake-up" minutes={doc.wakeTomorrow} onChange={(m) => update({ ...doc, wakeTomorrow: m })} />
-              <TimeInput id="day-start" label="Plan from" minutes={doc.dayStart} onChange={(m) => update({ ...doc, dayStart: m })} />
-            </div>
-            <div style={{ display: "flex", gap: 24, flexWrap: "wrap" }}>
-              <div>
-                <div className="label">In-bed target</div>
-                <div className="bigtime" style={{ fontSize: "1.9rem" }}>{clockLabel(current.inBedPos)}</div>
-              </div>
-              <div>
-                <div className="label">Wind-down from</div>
-                <div className="bigtime" style={{ fontSize: "1.9rem", color: "var(--orange-hi)" }}>{clockLabel(current.windDownPos)}</div>
-              </div>
-            </div>
-            <p className="hint">Wake {clockLabel(1440 + doc.wakeTomorrow)} − {durationLabel(settings.sleepTargetMins)} sleep − {settings.fallAsleepMins} min to settle.</p>
-            {isToday && <button className="btn btn-sm" style={{ justifySelf: "start" }} onClick={() => update({ ...doc, dayStart: Math.ceil(localMinutes(Date.now(), settings.timeZone) / 15) * 15 })}>Plan from now</button>}
-          </div>
+      <div className="board-bar" data-reveal>
+        <div className="seg hide-mobile" role="group" aria-label="View">
+          <button aria-pressed={view === "list"} onClick={() => setView("list")}><Icon name="list" size={16} /> List</button>
+          <button aria-pressed={view === "timeline"} onClick={() => setView("timeline")}><Icon name="clock" size={16} /> Timeline</button>
+        </div>
+        <div className="row">
+          <button className="btn magnetic" onClick={() => setEditing({ type: "fixed" })}><Icon name="lock" size={18} /> Have to do</button>
+          <button className="btn btn-primary magnetic" onClick={() => setEditing({ type: "activity" })}><Icon name="plus" size={18} /> Want to do</button>
+        </div>
+      </div>
 
-          <div className="panel">
-            <div className="seg" role="tablist" aria-label="Inputs" style={{ marginBottom: 14 }}>
-              <button role="tab" aria-selected={tab === "commitments"} onClick={() => setTab("commitments")}>Have to do ({doc.fixed.length})</button>
-              <button role="tab" aria-selected={tab === "activities"} onClick={() => setTab("activities")}>Want to do ({doc.flexible.length})</button>
+      {view === "list" ? (
+        <div className="board">
+          {/* ---------------- my schedule ---------------- */}
+          <section className="col col-mine" aria-labelledby="mine-h" data-reveal>
+            <div className="col-head">
+              <h2 id="mine-h" className="h2">My schedule</h2>
+              <span className="col-count num">{rows.length}</span>
             </div>
+            {empty ? (
+              <div className="col-empty">
+                <p className="h3">Nothing here yet</p>
+                <p className="small muted">Type an activity above, or add what you have to do.</p>
+                <button className="btn" onClick={() => draft(exampleDoc(date, settings))}>Try an example day</button>
+              </div>
+            ) : (
+              <ol className="sb-list">
+                {rows.length === 0 && <li className="small muted" style={{ padding: "8px 4px" }}>Nothing has a time yet. Add a suggestion from the right.</li>}
+                {rows.map((r) => (
+                  <li key={r.id} data-flip-id={`row-${r.id}`} className="sb-item" data-kind={r.kind} data-conflict={r.kind === "flex" && r.conflict}>
+                    <span className="sb-time num"><b>{clockLabel(r.start)}</b><span>{durationLabel(r.end - r.start)}</span></span>
+                    <span className="sb-bar" aria-hidden />
+                    <button className="sb-main" onClick={() => (r.kind === "flex" ? setDetailId(r.id) : setEditing({ type: "fixed", id: r.id }))}>
+                      <span className="sb-title">{r.title}</span>
+                      <span className="sb-sub">{r.kind === "fixed" ? <><Icon name="lock" size={13} /> {r.sub} · fixed</> : r.sub}{r.kind === "flex" && r.conflict ? " · overlaps" : ""}</span>
+                    </button>
+                    <span className="sb-actions">
+                      <button className="icon-btn btn btn-ghost" aria-label={`Edit ${r.title}`} onClick={() => setEditing({ type: r.kind === "fixed" ? "fixed" : "activity", id: r.id })}><Icon name="edit" size={18} /></button>
+                      {r.kind === "flex" && <button className="icon-btn btn btn-ghost" aria-label={`Take ${r.title} off the schedule`} title="Take off schedule (keep in list)" onClick={() => unplace(r.item)}><Icon name="down" size={18} /></button>}
+                      <button className="icon-btn btn btn-ghost sb-del" aria-label={`Remove ${r.title}`} disabled={busy} onClick={() => (r.kind === "fixed" ? removeFixed(r.item) : removeFlex(r.item))}><Icon name="close" size={18} /></button>
+                    </span>
+                  </li>
+                ))}
+                <li className="sb-item sb-sleep" data-kind="sleep" data-flip-id="row-bed">
+                  <span className="sb-time num"><b>{clockLabel(current.windDownPos)}</b><span>wind down</span></span>
+                  <span className="sb-bar" aria-hidden />
+                  <span className="sb-main"><span className="sb-title"><Icon name="moon" size={16} /> In bed by {clockLabel(current.inBedPos)}</span><span className="sb-sub">{durationLabel(settings.sleepTargetMins)} sleep · wake {clockLabel(doc.wakeTomorrow)}</span></span>
+                </li>
+              </ol>
+            )}
 
-            {editing?.type === "fixed" ? (
-              <FixedEventForm initial={doc.fixed.find((f) => f.id === editing.id)} onSave={saveFixed} onCancel={() => setEditing(null)} />
-            ) : editing?.type === "activity" ? (
-              <ActivityForm initial={doc.flexible.find((f) => f.id === editing.id)} settings={settings} onSave={saveActivity} onCancel={() => setEditing(null)} />
-            ) : tab === "commitments" ? (
-              <div role="tabpanel">
-                {doc.fixed.length === 0 ? (
-                  <p className="small muted" style={{ marginBottom: 12 }}>Classes, work, appointments. These never move.</p>
-                ) : (
-                  <ul className="item-list">
-                    {[...doc.fixed].sort((a, b) => a.start - b.start).map((f) => (
-                      <li key={f.id} className="item">
-                        <div>
-                          <div className="item-title">{f.title}</div>
-                          <div className="item-meta num">{clockLabel(f.start)}–{clockLabel(f.end)} {f.bufferBefore || f.bufferAfter ? `· buffers ${f.bufferBefore}/${f.bufferAfter} min` : ""}</div>
-                        </div>
-                        <div className="item-actions">
-                          <button className="btn btn-ghost icon-btn" aria-label={`Edit ${f.title}`} onClick={() => setEditing({ type: "fixed", id: f.id })}><Icon name="edit" size={18} /></button>
-                          <button className="btn btn-ghost icon-btn btn-danger" aria-label={`Remove ${f.title}`} onClick={() => { update({ ...doc, fixed: doc.fixed.filter((x) => x.id !== f.id) }); toast({ title: `Removed ${f.title}`, actions: [{ label: "Undo", onClick: () => update(doc) }] }); }}><Icon name="trash" size={18} /></button>
-                        </div>
+            {unplaced.length > 0 && (
+              <div className="sb-unplaced">
+                <h3 className="label">Waiting for a time ({unplaced.length})</h3>
+                <ul>
+                  {unplaced.map((f) => {
+                    const c = changeFor(f.id);
+                    return (
+                      <li key={f.id} data-flip-id={`un-${f.id}`} className="sb-item sb-wait">
+                        <button className="sb-main" onClick={() => setDetailId(f.id)}>
+                          <span className="sb-title">{f.title}</span>
+                          <span className="sb-sub">{durationLabel(variantOf(f).durationMins)} · {f.priority === 3 ? "must do" : f.priority === 2 ? "important" : "nice to have"}</span>
+                        </button>
+                        <span className="sb-actions">
+                          {c?.to?.start != null ? (
+                            <button className="btn btn-sm btn-primary" onClick={() => accept(c)} disabled={busy}><Icon name="plus" size={16} /> {clockLabel(c.to.start)}</button>
+                          ) : <span className="tiny muted">No free time</span>}
+                          <button className="icon-btn btn btn-ghost sb-del" aria-label={`Remove ${f.title}`} onClick={() => removeFlex(f)}><Icon name="close" size={18} /></button>
+                        </span>
                       </li>
-                    ))}
-                  </ul>
-                )}
-                <button className="btn" style={{ marginTop: 12, width: "100%" }} onClick={() => setEditing({ type: "fixed" })}><Icon name="plus" /> Add class, work…</button>
-              </div>
-            ) : (
-              <div role="tabpanel">
-                {doc.flexible.length === 0 ? (
-                  <p className="small muted" style={{ marginBottom: 12 }}>Workouts, study, downtime. We find the best time for each.</p>
-                ) : (
-                  <ul className="item-list">
-                    {[...doc.flexible].sort((a, b) => b.priority - a.priority).map((f) => {
-                      const v = variantOf(f);
-                      return (
-                        <li key={f.id} className="item">
-                          <button className="btn-ghost" style={{ background: "none", border: 0, padding: 0, textAlign: "left", cursor: "pointer", color: "inherit" }} onClick={() => setDetailId(f.id)}>
-                            <div className="item-title">{f.title}</div>
-                            <div className="item-meta">{durationLabel(v.durationMins)} · {f.priority === 3 ? "must try" : f.priority === 2 ? "important" : "nice to have"} · {f.placedStart != null ? clockLabel(f.placedStart) : "not placed"}{f.variants.length > 1 ? ` · ${f.variants.length - 1} alt.` : ""}</div>
-                          </button>
-                          <div className="item-actions">
-                            <button className="btn btn-ghost icon-btn" aria-label={`Edit ${f.title}`} onClick={() => setEditing({ type: "activity", id: f.id })}><Icon name="edit" size={18} /></button>
-                            <button className="btn btn-ghost icon-btn btn-danger" aria-label={`Remove ${f.title}`} onClick={() => { update({ ...doc, flexible: doc.flexible.filter((x) => x.id !== f.id) }); toast({ title: `Removed ${f.title}`, actions: [{ label: "Undo", onClick: () => update(doc) }] }); }}><Icon name="trash" size={18} /></button>
-                          </div>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-                <button className="btn" style={{ marginTop: 12, width: "100%" }} onClick={() => setEditing({ type: "activity" })}><Icon name="plus" /> Add activity</button>
+                    );
+                  })}
+                </ul>
               </div>
             )}
-          </div>
-          {!doc.fixed.length && !doc.flexible.length && (
-            <button className="btn btn-ghost" onClick={() => update(exampleDoc(date, settings), false)}>Start from an example day</button>
-          )}
-        </aside>
+            {isToday && <button className="btn btn-ghost btn-sm" style={{ marginTop: 12 }} onClick={() => draft({ ...doc, dayStart: Math.ceil(localMinutes(Date.now(), settings.timeZone) / 15) * 15 })}><Icon name="clock" size={16} /> Only plan from now on</button>}
+          </section>
 
-        <section aria-label="Schedule" style={{ minWidth: 0 }}>
-          <div className="section-head" style={{ marginBottom: 12 }}>
-            <div className="seg" role="group" aria-label="Timeline view">
-              <button aria-pressed={view === "plan"} onClick={() => setView("plan")}>Your plan</button>
-              <button aria-pressed={view === "proposed"} onClick={() => setView("proposed")}>Proposed</button>
-              <button aria-pressed={view === "compare"} onClick={() => setView("compare")} className="hide-mobile">Compare</button>
+          {/* ---------------- suggestions ---------------- */}
+          <section className="col col-sug" aria-labelledby="sug-h" data-reveal>
+            <div className="col-head">
+              <h2 id="sug-h" className="h2">Suggested</h2>
+              <Prov kind="plan">Suggestion</Prov>
             </div>
-            {(ran || data!.accepted) && applicable.length > 0 && (
-              <button className="btn btn-primary" onClick={acceptAll}><Icon name="check" /> Accept all {applicable.length} changes</button>
+            {applicable.length > 1 && (
+              <button className="btn btn-primary btn-block sg-all magnetic" onClick={acceptAll} disabled={busy}><Icon name="check" /> Add all {applicable.length}</button>
             )}
-          </div>
-
-          {bedtimeChanged && (
-            <div style={{ marginBottom: 12 }}>
-              <Notice tone="warn" icon="moon">
-                Your in-bed target is now <strong>{clockLabel(current.inBedPos)}</strong> (saved plan: {clockLabel(localMinutes(acceptedInBed!, settings.timeZone))}).{" "}
-                <button className="btn btn-sm" style={{ marginLeft: 6 }} onClick={() => commit(doc, "Plan saved")}>Save and update reminders</button>
-              </Notice>
-            </div>
-          )}
-          {current.conflicts.length > 0 && (
-            <div style={{ marginBottom: 12 }}>
-              <Notice tone="bad" icon="alert">
-                <strong>Conflicts in your plan</strong>
-                <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>{current.conflicts.map((c) => <li key={c}>{c}</li>)}</ul>
-              </Notice>
-            </div>
-          )}
-
-          <div ref={timelineRef} className="tl-desktop">
-            {doc.fixed.length + doc.flexible.length === 0 ? (
-              <div className="panel" style={{ padding: 40 }}>
-                <h2 className="h2">Your day is a blank page</h2>
-                <p className="muted" style={{ marginTop: 8, maxWidth: "52ch" }}>Add your fixed commitments first, then the activities you want to fit in. Or load an example day to see how the planner works.</p>
-                <div className="row" style={{ marginTop: 18 }}>
-                  <button className="btn btn-primary" onClick={() => { setTab("commitments"); setEditing({ type: "fixed" }); }}><Icon name="plus" /> Add a commitment</button>
-                  <button className="btn" onClick={() => update(exampleDoc(date, settings), false)}>Load an example day</button>
-                </div>
+            {visible.length === 0 ? (
+              <div className="col-empty">
+                <span className="sg-ok" aria-hidden><Icon name="check" size={26} /></span>
+                <p className="h3">{doc.flexible.length ? "Your day fits" : "Nothing to suggest yet"}</p>
+                <p className="small muted">{doc.flexible.length ? "Everything has a time and your bedtime is protected." : "Add something you want to do and we’ll find the best time."}</p>
               </div>
             ) : (
-              <Timeline columns={columns} rangeStart={firstStart} inBed={current.inBedPos} wake={current.wakePos} nowPos={nowPos} onOpen={setDetailId} onMove={moveActivity} />
-            )}
-            <p className="hint" style={{ marginTop: 8 }}>Drag orange blocks to move them (or Alt + ↑/↓).</p>
-          </div>
-
-          <ol className="agenda tl-mobile" aria-label={view === "plan" ? "Your plan, as a list" : "Proposed plan, as a list"}>
-            {agendaBlocks.map((b) => (
-              <li key={b.id}>
-                <span className="t">{clockLabel(b.start)}</span>
-                {b.kind === "flexible" ? (
-                  <button className={`a blk-flexible ${b.intensity === "vigorous" ? "vig" : ""}`} style={{ textAlign: "left", width: "100%", border: "1px solid rgba(255,106,19,.6)", minHeight: 44 }} onClick={() => setDetailId(b.refId!)}>
-                    <strong>{b.title}</strong><div className="small">{durationLabel(b.end - b.start)}{conflictIds.has(b.refId!) && view === "plan" ? " · conflict" : ""}</div>
-                  </button>
-                ) : (
-                  <div className={`a blk-${b.kind}`}>
-                    <strong>{b.kind === "sleep" ? "Sleep opportunity" : b.title}</strong>
-                    <div className="small">{b.kind === "sleep" ? `until ${clockLabel(current.wakePos)}` : `until ${clockLabel(b.end)}`}</div>
-                  </div>
-                )}
-              </li>
-            ))}
-          </ol>
-
-          <div className="section" style={{ marginTop: 32 }}>
-            <div className="section-head">
-              <h2 className="h2">Suggested changes</h2>
-              <Prov kind="plan">Planning suggestions</Prov>
-            </div>
-            {!ran && !data!.accepted ? (
-              <p className="muted">Run “Plan my day” to see suggestions. Nothing changes until you accept it.</p>
-            ) : visible.length === 0 ? (
-              <p className="muted">No changes to suggest. Your plan fits around your commitments and sleep target.</p>
-            ) : (
-              <ul className="changes" style={{ listStyle: "none", padding: 0, margin: 0 }}>
+              <ul className="sg-list">
                 {visible.map((c) => {
                   const act = doc.flexible.find((f) => f.id === c.activityId);
                   const toV = act && c.to ? act.variants.find((v) => v.id === c.to!.variantId) : null;
+                  const dur = toV?.durationMins ?? (act ? variantOf(act).durationMins : 0);
                   return (
-                    <li key={c.id} className="change">
-                      <span className="change-icon" aria-hidden><Icon name={CHANGE_ICON[c.type]} size={18} /></span>
-                      <div>
-                        <div className="change-type">{CHANGE_LABEL[c.type]}</div>
-                        <div className="h3" style={{ marginTop: 2 }}>
-                          {c.title}
-                          {c.to?.start != null && c.type !== "consider_alternative" && <span className="muted num" style={{ fontWeight: 500 }}> → {clockLabel(c.to.start)}{toV ? ` · ${toV.label}, ${durationLabel(toV.durationMins)}` : ""}</span>}
-                        </div>
-                        <p className="small" style={{ color: "var(--ivory-2)", marginTop: 4, maxWidth: "70ch" }}>{c.explanation}</p>
-                        <div className="change-actions">
-                          {c.type === "unscheduled" ? (
-                            <>
-                              <button className="btn btn-sm" onClick={() => { setTab("activities"); setEditing({ type: "activity", id: c.activityId }); }}>Edit activity</button>
-                              <button className="btn btn-sm btn-ghost" onClick={() => rejectOne(c)}>Keep on my list</button>
-                            </>
-                          ) : (
-                            <>
-                              <button className="btn btn-sm btn-primary" onClick={() => acceptOne(c)}><Icon name="check" size={16} /> {c.type === "consider_alternative" ? `Switch to ${toV?.label ?? "lighter option"}` : "Accept"}</button>
-                              <button className="btn btn-sm btn-ghost" onClick={() => rejectOne(c)}>{c.type === "consider_alternative" ? "Keep as planned" : "Reject"}</button>
-                            </>
-                          )}
-                        </div>
+                    <li key={c.id} data-flip-id={`sg-${c.id}`} className="sg-card" data-type={c.type}>
+                      <div className="sg-top">
+                        <span className="sg-ic" aria-hidden><Icon name={CHANGE_ICON[c.type]} size={18} /></span>
+                        <span className="sg-type">{CHANGE_LABEL[c.type]}</span>
+                      </div>
+                      <div className="sg-title">{c.title}</div>
+                      {c.to?.start != null && c.type !== "unscheduled" && (
+                        <div className="sg-when num"><b>{clockLabel(c.to.start)}</b> – {clockLabel(c.to.start + dur)}{toV && act && toV.id !== act.variants[0].id ? <span> · {toV.label}</span> : null}</div>
+                      )}
+                      <p className="sg-why">{c.explanation}</p>
+                      <div className="sg-actions">
+                        {c.type === "unscheduled" ? (
+                          <>
+                            <button className="btn btn-sm" onClick={() => setEditing({ type: "activity", id: c.activityId })}>Make it shorter</button>
+                            <button className="btn btn-sm btn-ghost" onClick={() => skip(c)}>Dismiss</button>
+                          </>
+                        ) : (
+                          <>
+                            <button className="btn btn-sm btn-primary" onClick={() => accept(c)} disabled={busy}><Icon name="plus" size={16} /> {c.type === "consider_alternative" ? `Switch to ${toV?.label ?? "lighter"}` : "Add"}</button>
+                            <button className="btn btn-sm btn-ghost" onClick={() => skip(c)}><Icon name="close" size={14} /> {c.type === "consider_alternative" ? "Keep mine" : "Skip"}</button>
+                          </>
+                        )}
                       </div>
                     </li>
                   );
@@ -387,30 +306,67 @@ function PlannerInner() {
               </ul>
             )}
             {proposal.notes.map((n) => <p key={n} className="small" style={{ marginTop: 12, color: "var(--ivory-2)" }}><Icon name="info" size={14} /> {n}</p>)}
-            {data!.accepted && (
-              <p className="small muted" style={{ marginTop: 16 }}>
-                Saved plan from {new Date(data!.accepted.acceptedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}. <a href={`/api/reminders/ics?date=${date}`}>Download sleep reminders (.ics)</a>
-              </p>
-            )}
-            {!data!.accepted && doc.flexible.some((f) => f.placedStart != null) && visible.length === 0 && (
-              <button className="btn" style={{ marginTop: 12 }} onClick={() => commit(doc, "Plan saved")}>Save this plan and set reminders</button>
-            )}
-          </div>
-        </section>
-      </div>
+            {doc.rejected.length > 0 && <button className="btn btn-ghost btn-sm" style={{ marginTop: 10 }} onClick={() => draft({ ...doc, rejected: [] })}>Show {doc.rejected.length} skipped again</button>}
+          </section>
+        </div>
+      ) : (
+        <div className="tl-desktop" data-reveal>
+          {empty ? (
+            <p className="muted">Add something first to see it on the timeline.</p>
+          ) : (
+            <Timeline
+              columns={[
+                { key: "cur", title: "My schedule", blocks: current.blocks, conflictIds, draggable: true },
+                { key: "pro", title: "With suggestions", aside: <Prov kind="plan">Suggestion</Prov>, blocks: proposedEval.blocks, changedIds },
+              ]}
+              rangeStart={firstStart}
+              inBed={current.inBedPos}
+              wake={current.wakePos}
+              nowPos={nowPos}
+              onOpen={setDetailId}
+              onMove={moveActivity}
+            />
+          )}
+          <p className="hint" style={{ marginTop: 8 }}>Drag orange blocks to move them (or Alt + ↑/↓).</p>
+        </div>
+      )}
+
+      {data!.accepted && (
+        <p className="small muted" style={{ marginTop: 24 }}>
+          Saved {new Date(data!.accepted.acceptedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })} · <a href={`/api/reminders/ics?date=${date}`}>Add bedtime reminders to your calendar</a>
+        </p>
+      )}
+
+      <Drawer
+        open={!!editing}
+        onClose={() => setEditing(null)}
+        title={<h2 className="h2">{editing?.type === "fixed" ? (editing.id ? "Edit commitment" : "Have to do") : editing?.id ? "Edit activity" : "Want to do"}</h2>}
+      >
+        {editing?.type === "fixed" ? (
+          <>
+            <p className="small muted" style={{ marginBottom: 16 }}>Classes, work, appointments. These never move.</p>
+            <FixedEventForm key={editing.id ?? "new"} initial={doc.fixed.find((f) => f.id === editing.id)} onSave={saveFixed} onCancel={() => setEditing(null)} />
+          </>
+        ) : editing?.type === "activity" ? (
+          <>
+            <p className="small muted" style={{ marginBottom: 16 }}>Workouts, study, downtime. We suggest the best time.</p>
+            <ActivityForm key={editing.id ?? "new"} initial={doc.flexible.find((f) => f.id === editing.id)} settings={settings} onSave={saveActivity} onCancel={() => setEditing(null)} />
+          </>
+        ) : null}
+      </Drawer>
 
       <ActivityDetail
         activity={detail}
         block={detailBlock}
-        plan={view === "plan" ? { ...proposal, blocks: current.blocks, windDownStart: current.windDownPos, inBedTarget: current.inBedPos } : { ...proposal, blocks: proposedEval.blocks }}
+        plan={{ ...proposal, blocks: current.blocks, windDownStart: current.windDownPos, inBedTarget: current.inBedPos }}
         change={detail ? visible.find((c) => c.activityId === detail.id) ?? null : null}
         metrics={data!.metrics}
         sleep={data!.sleep}
         settings={settings}
         today={date}
         onClose={() => setDetailId(null)}
-        onSwitchVariant={(vid) => detail && update({ ...doc, flexible: doc.flexible.map((f) => (f.id === detail.id ? { ...f, currentVariantId: vid } : f)) })}
-        onEdit={() => { if (detail) { setTab("activities"); setEditing({ type: "activity", id: detail.id }); setDetailId(null); } }}
+        onSwitchVariant={(vid) => detail && save({ ...doc, flexible: doc.flexible.map((f) => (f.id === detail.id ? { ...f, currentVariantId: vid } : f)) }, "Option switched", doc)}
+        onEdit={() => { if (detail) { setEditing({ type: "activity", id: detail.id }); setDetailId(null); } }}
       />
     </div>
   );
@@ -423,4 +379,3 @@ export default function PlannerPage() {
     </Suspense>
   );
 }
-
