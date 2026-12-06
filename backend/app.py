@@ -36,6 +36,11 @@ class ModelRequest(BaseModel):
 class ReadinessCalculationRequest(BaseModel):
     daily_data: list[dict]
     baseline_data: dict
+class ReadinessInterpretationRequest(BaseModel):
+    daily_data: list[dict]
+    baseline_data: dict
+    activity: str
+    duration_minutes: int
 
 
 def verify_model_token(authorization: str | None = Header(default=None)):
@@ -169,7 +174,51 @@ def calculate_readiness_endpoint(
     except (ValueError, KeyError, TypeError) as error:
         raise HTTPException(status_code=422, detail=str(error))
 
+@app.post("/readiness/interpret")
+def interpret_readiness(
+    payload: ReadinessInterpretationRequest,
+    _: None = Depends(verify_model_token)
+):
+    try:
+        result = calculate_readiness_from_data(
+            payload.daily_data,
+            payload.baseline_data
+        )
 
+        score = result.get("score")
+
+        if score is None:
+            verdict = "WAIT"
+            reason = "Insufficient biometric data."
+        elif score >= 75:
+            verdict = "GO"
+            reason = "Readiness score is within the prototype GO range."
+        elif score >= 45:
+            verdict = "MODIFY"
+            reason = "Readiness score suggests reducing activity intensity."
+        else:
+            verdict = "WAIT"
+            reason = "Readiness score is below the prototype threshold."
+
+        interpretation = generate_gemini_interpretation(
+            result,
+            payload.activity,
+            payload.duration_minutes,
+            verdict
+        )
+
+        return {
+            "activity": payload.activity,
+            "duration_minutes": payload.duration_minutes,
+            "readiness_score": score,
+            "verdict": verdict,
+            "reason": reason,
+            "ai_interpretation": interpretation,
+            "disclaimer": "Experimental wellness estimate, not medical advice."
+        }
+
+    except (ValueError, KeyError, TypeError) as error:
+        raise HTTPException(status_code=422, detail=str(error))
 @app.get("/biometrics/latest", dependencies=[Depends(verify_model_token)])
 def latest_biometrics():
     records = load_json("normalized_biometrics.json")
