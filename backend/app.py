@@ -155,7 +155,10 @@ def gemini_text(prompt):
     if not api_key:
         raise HTTPException(status_code=503, detail="Gemini API key is not configured.")
     try:
-        response = genai.Client(api_key=api_key).models.generate_content(model=gemini_model(), contents=prompt)
+        # Keep a reference to the client: an inline genai.Client() is garbage-collected and closes
+        # its HTTP connection before the request is sent ("client has been closed").
+        client = genai.Client(api_key=api_key)
+        response = client.models.generate_content(model=gemini_model(), contents=prompt)
         if not response.text:
             raise ValueError("Gemini returned an empty response.")
         return response.text.strip()
