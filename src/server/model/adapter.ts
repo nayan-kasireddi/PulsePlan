@@ -119,6 +119,8 @@ export function parseModelReply(j: unknown, base: ReadinessPrediction): Readines
   const evaluation = r.evaluation && typeof r.evaluation === "object" && !Array.isArray(r.evaluation) ? (r.evaluation as Record<string, unknown>) : null;
   const common = { model_version: str(r.model_version, 80), evaluation };
   if (r.status === "available" && p != null) return { ...base, ...common, status: "available", predicted_readiness: p, message: str(r.message, 200) ?? "" };
+  // The service is up but has no trained model deployed yet: same "coming soon" state as no model.
+  if (r.status === "model_pending") return { ...base, ...common, status: "model_pending", predicted_readiness: null, message: str(r.message, 200) ?? base.message };
   if (r.status === "insufficient_data") return { ...base, ...common, status: "insufficient_data", predicted_readiness: null, message: str(r.message, 200) ?? "Not enough recent band data for a prediction yet." };
   return {
     ...base,

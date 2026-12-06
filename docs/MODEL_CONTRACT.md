@@ -79,7 +79,7 @@ See [`model-contract/example-response.json`](model-contract/example-response.jso
 | field | type | notes |
 |---|---|---|
 | `schema_version` | string | echo the version you implement |
-| `status` | `"available" \| "insufficient_data" \| "error"` | `model_pending` is used by Pulse Plan only when no model is configured |
+| `status` | `"available" \| "insufficient_data" \| "error" \| "model_pending"` | reply `model_pending` while the service runs but no trained model is deployed; Pulse Plan then shows "coming soon" |
 | `predicted_readiness` | number 0–10 or null | null unless `status = available` |
 | `model_version` | string | shown in the evidence drawer |
 | `message` | string | optional, short, user-safe |

@@ -79,6 +79,11 @@ describe("readiness model (remote)", () => {
     expect(await call()).toMatchObject({ status: "error", message: "READINESS_MODEL_URL must use https://." });
   });
 
+  it("treats a service with no trained model yet as 'model pending', not an error", async () => {
+    reply.body = { schema_version: "0.1-proposed", status: "model_pending", predicted_readiness: 7, model_version: "green-light-v1", message: "not deployed yet" };
+    expect(await call()).toMatchObject({ status: "model_pending", predicted_readiness: null, model_version: "green-light-v1" });
+  });
+
   it("stays 'model pending' when not set to remote", async () => {
     process.env.READINESS_MODEL_MODE = "pending";
     expect(await call()).toMatchObject({ status: "model_pending", predicted_readiness: null });
