@@ -8,6 +8,7 @@ export const settingsSchema = z.object({
   onboarded: z.boolean(),
   timeZone: z.string().min(1).max(64),
   wakeTime: minutes,
+  sleepMode: z.enum(["auto", "manual"]).optional(),
   sleepTargetMins: z.number().int().min(240).max(720),
   fallAsleepMins: z.number().int().min(0).max(120),
   preferredWorkoutWindows: z.array(window).max(6),

@@ -26,3 +26,20 @@ whether exercise, driving or any other activity is safe, and no numeric recovery
 
 Sleep shortfall: sum of max(0, target − asleep) over measured nights in the last 7 days; nights
 without data are counted separately and excluded. Labelled as an estimate, not biological sleep debt.
+
+## Suggested sleep (S1–S4) — `suggestSleep()` in `src/lib/sleep.ts`
+
+People are **not** asked how much sleep they want. In the default `sleepMode: "auto"` Pulse Plan
+suggests it from their required wake-up time, the adult guideline and their own measured sleep.
+The result is labelled a *planning suggestion*; it is not medical advice.
+
+| Rule | What it does |
+|---|---|
+| S1 | Start from 8 h asleep, the middle of the 7–9 h adult recommendation. |
+| S2 | If ≥ 3 measured main sleeps in the previous 7 nights (plus last night) average ≥ 20 min under 8 h, add half the average nightly shortfall, rounded to 15 min, at most +1 h. Missing nights are ignored, never counted as zero. |
+| S3 | Bounds: never below 7 h, never above 9 h 30 asleep. |
+| S4 | Settle time (in bed but not asleep) = median of *time in bed − time asleep* on those nights, clamped to 10–60 min; 15 min default until 3 nights exist. |
+
+In-bed target = wake time − (suggested asleep + settle). The scheduler still never moves the
+sleep block or shortens it. `sleepMode: "manual"` (Settings → Sleep → "Set my own") uses the
+person's own values instead. Tests: `tests/sleep.test.ts`.

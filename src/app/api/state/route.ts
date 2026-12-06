@@ -1,5 +1,5 @@
 import { getSession, adminConfigured } from "@/server/access";
-import { getMeasurements, getSettings } from "@/server/data";
+import { getMeasurements, getSettings, withSleepSuggestion } from "@/server/data";
 import { getDoc } from "@/server/db";
 import { sensorBioConfigured } from "@/server/sensorbio/client";
 import { json } from "@/server/http";
@@ -11,15 +11,17 @@ export const dynamic = "force-dynamic";
 /** Bootstrap payload for the SELECTED profile only. */
 export async function GET(req: Request) {
   const { uid, isAdmin, profile } = await getSession();
-  const settings = await getSettings(uid, profile);
-  const tz = isValidTimeZone(settings.timeZone) ? settings.timeZone : profile.timeZone;
+  const saved = await getSettings(uid, profile);
+  const tz = isValidTimeZone(saved.timeZone) ? saved.timeZone : profile.timeZone;
   const url = new URL(req.url);
   const date = url.searchParams.get("date") || todayIn(tz);
   const m = await getMeasurements(profile);
+  const { settings, sleepSuggestion } = withSleepSuggestion(saved, m.sleep, date);
   return json({
     profile,
     access: { isAdmin, adminConfigured: adminConfigured(), sensorBioConfigured: sensorBioConfigured() },
     settings,
+    sleepSuggestion,
     date,
     metrics: m.metrics,
     sleep: m.sleep,

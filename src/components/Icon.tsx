@@ -1,3 +1,4 @@
+import { useId } from "react";
 /** Authored icon set: 24px grid, 1.75 stroke, round caps. Decorative by default (aria-hidden). */
 const P: Record<string, string> = {
   today: "M4 7h16M4 7v12h16V7M8 3v4M16 3v4M8 12h3",
@@ -34,11 +35,25 @@ export function Icon({ name, size = 20, label, className }: { name: IconName | s
     </svg>
   );
 }
-export function PulseMark({ size = 28 }: { size?: number }) {
+/** Pulse Plan mark: a heartbeat line running into a crescent moon (pulse + sleep). */
+export function PulseMark({ size = 28, className }: { size?: number; className?: string }) {
+  const id = useId().replace(/:/g, "");
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
-      <rect x="0.5" y="0.5" width="31" height="31" rx="7" fill="#ff6a13" />
-      <path className="pulse-path" d="M5 17h5l2.6-6.5 4.3 12 3.1-8.5 1.5 3H27" fill="none" stroke="#1a0b02" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+    <svg width={size} height={size} viewBox="0 0 48 48" aria-hidden="true" className={className}>
+      <defs>
+        <linearGradient id={`g${id}`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#ffa057" />
+          <stop offset=".55" stopColor="#ff6a13" />
+          <stop offset="1" stopColor="#e2470a" />
+        </linearGradient>
+        <mask id={`m${id}`}>
+          <rect width="48" height="48" fill="#fff" />
+          <circle cx="37.5" cy="10.5" r="7.2" fill="#000" />
+        </mask>
+      </defs>
+      <rect className="lg-tile" x="1" y="1" width="46" height="46" rx="13" fill={`url(#g${id})`} />
+      <circle className="lg-moon" cx="32.5" cy="15" r="7.5" fill="#1a0b02" mask={`url(#m${id})`} />
+      <path className="pulse-path" d="M6 31h8.5l3.2-7.5 5.3 14 4.6-12 2.4 5.5H42" fill="none" stroke="#1a0b02" strokeWidth={size < 32 ? 3.6 : 3.2} strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }

@@ -94,7 +94,7 @@ export function ActivityDetail({
           <li className="small">
             <Prov kind="compare">Sleep vs your target</Prov>{" "}
             {short.totalShortfallMins != null ? (
-              <span className="muted">Estimated {durationLabel(short.totalShortfallMins)} below your selected {durationLabel(settings.sleepTargetMins)} target across {short.nightsWithData} measured nights this week{short.nightsMissing ? ` (${short.nightsMissing} nights without data not counted)` : ""}. An estimate, not a measure of biological sleep debt.</span>
+              <span className="muted">Estimated {durationLabel(short.totalShortfallMins)} below the {durationLabel(settings.sleepTargetMins)} sleep we suggest across {short.nightsWithData} measured nights this week{short.nightsMissing ? ` (${short.nightsMissing} nights without data not counted)` : ""}. An estimate, not a measure of biological sleep debt.</span>
             ) : (
               <span className="muted">No sleep data this week.</span>
             )}

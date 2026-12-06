@@ -42,6 +42,12 @@ export function comparisonText(c: Comparison | null, unit: string, decimals = 0)
   return `${c.position === "below_range" ? "Below" : "Above"} your range over the previous ${c.n} measured days (${range}).`;
 }
 
+/** Very short comparison label for tiles; the full range sentence goes in the tooltip. */
+export function comparisonShort(c: Comparison | null): string | null {
+  if (!c) return null;
+  return c.position === "within_range" ? "In your usual range" : c.position === "below_range" ? "Below your usual" : "Above your usual";
+}
+
 export function coverage(metrics: DailyMetrics[], today: string, days = 14) {
   let withAny = 0;
   for (let i = 0; i < days; i++) {

@@ -13,7 +13,10 @@ They are illustrative stock photos: never participant photos or evidence of outc
 | mobility | photo-1571019613454-1cb2f99b2d8b |
 | focus | photo-1434030216411-0b793f4b4173 |
 | relax | photo-1544367567-0f2fcb009e0b |
-| sleep | photo-1541781774459-bb2af2f05b55 |
 | recovery | photo-1499209974431-9dddcece7f88 |
 
 Source URLs: `https://images.unsplash.com/<id>`.
+
+## Brand
+- `brand/band.webp`, `brand/band-sm.webp`: Sensor Bio V2 band render, cropped from sensorbio.com (screenshot supplied by the project owner) with the background made transparent. © Sensor Bio. Used to show the device participants wear; confirm Sensor Bio's permission before any public use.
+- `src/app/icon.svg` / `PulseMark`: original Pulse Plan mark.

@@ -200,10 +200,10 @@ export default function SettingsPage() {
   return (
     <div style={{ maxWidth: 820 }}>
       <h1 className="h1">Settings</h1>
-      <p className="lede">Everything the planner uses about you. Change it any time.</p>
+      
 
       <section className="section" style={{ marginTop: 36 }} aria-labelledby="sleep-h">
-        <h2 id="sleep-h" className="h2" style={{ marginBottom: 16 }}>Sleep & schedule</h2>
+        <h2 id="sleep-h" className="h2" style={{ marginBottom: 16 }}>Sleep</h2>
         <SleepFields s={s} set={setS} />
       </section>
       <section className="section" aria-labelledby="act-h">

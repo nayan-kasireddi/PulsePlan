@@ -1,6 +1,6 @@
 import { getSession } from "@/server/access";
 import { putDoc } from "@/server/db";
-import { getSettings } from "@/server/data";
+import { getMeasurements, getSettings, withSleepSuggestion } from "@/server/data";
 import { json, parseBody } from "@/server/http";
 import { plannerSchema } from "@/lib/schemas";
 import { evaluateCurrent } from "@/lib/scheduler";
@@ -12,7 +12,7 @@ export async function POST(req: Request) {
   const { uid, profile } = await getSession();
   const p = await parseBody(req, plannerSchema);
   if (!p.ok) return p.res;
-  const settings = await getSettings(uid, profile);
+  const { settings } = withSleepSuggestion(await getSettings(uid, profile), (await getMeasurements(profile)).sleep, p.data.date);
   const input: PlanInput = { date: p.data.date, timeZone: settings.timeZone, dayStart: p.data.dayStart, wakeTomorrow: p.data.wakeTomorrow, fixed: p.data.fixed, flexible: p.data.flexible };
   const cur = evaluateCurrent(input, settings);
   const accepted: AcceptedPlan = {

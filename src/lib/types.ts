@@ -109,9 +109,15 @@ export interface UserSettings {
   timeZone: string;
   /** Required wake-up time, minutes after local midnight. */
   wakeTime: number;
-  /** User-SELECTED sleep target in minutes. Not measured by the wearable. */
+  /**
+   * "auto" (default): sleep duration and settle time are SUGGESTED from the wake time, the
+   * adult guideline and the person's measured sleep (lib/sleep.ts suggestSleep), and the two
+   * fields below are overwritten server-side. "manual": the person's own values are used.
+   */
+  sleepMode?: "auto" | "manual";
+  /** Sleep duration used for planning, minutes asleep (suggested in auto mode). */
   sleepTargetMins: number;
-  /** User's estimate of how long it takes them to fall asleep, minutes. */
+  /** Time in bed before/while not asleep, minutes (measured or default in auto mode). */
   fallAsleepMins: number;
   preferredWorkoutWindows: TimeWindow[];
   preferredActivities: ActivityKind[];

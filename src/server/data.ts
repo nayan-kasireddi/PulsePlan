@@ -2,7 +2,7 @@ import "server-only";
 import type { DailyMetrics, Profile, SleepSession, UserSettings } from "@/lib/types";
 import { syntheticHistory, DEMO_PROFILE } from "./demo/synthetic";
 import { getDoc, lastSync, loadDailyMetrics, loadSleepSessions } from "./db";
-import { dedupeSleepSessions } from "@/lib/sleep";
+import { dedupeSleepSessions, suggestSleep, type SleepSuggestion } from "@/lib/sleep";
 
 export function defaultSettings(timeZone: string): UserSettings {
   return {
@@ -26,6 +26,13 @@ export async function getSettings(uid: string, profile: Profile): Promise<UserSe
   const saved = await getDoc<UserSettings>(uid, profile.id, "settings");
   const d = defaultSettings(profile.timeZone);
   return saved ? { ...d, ...saved, notifications: { ...d.notifications, ...saved.notifications } } : d;
+}
+
+/** Apply the data-driven sleep suggestion unless the person chose manual sleep settings. */
+export function withSleepSuggestion(settings: UserSettings, sleep: SleepSession[], date: string): { settings: UserSettings; sleepSuggestion: SleepSuggestion } {
+  const sleepSuggestion = suggestSleep(sleep, date);
+  if (settings.sleepMode === "manual") return { settings, sleepSuggestion };
+  return { settings: { ...settings, sleepMode: "auto", sleepTargetMins: sleepSuggestion.asleepMins, fallAsleepMins: sleepSuggestion.settleMins }, sleepSuggestion };
 }
 
 /** Measurements for the selected profile only (never the full roster). */

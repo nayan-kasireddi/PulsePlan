@@ -44,9 +44,9 @@ export default function TrendsPage() {
     unit = "hours";
     fmt = (v) => durationLabel(v * 60);
     kind = "bar";
-    title = "Actual sleep duration (main sleep)";
-    definition = `Minutes asleep (light + deep + REM), not time in bed. Dashed line: the sleep target you selected (${durationLabel(d.settings.sleepTargetMins)}), not a measurement.`;
-    reference = { value: d.settings.sleepTargetMins / 60, label: "your target" };
+    title = "Time asleep";
+    definition = `Light + deep + REM sleep. Dashed line: ${durationLabel(d.settings.sleepTargetMins)} ${d.settings.sleepMode === "manual" ? "(your setting)" : "suggested"}.`;
+    reference = { value: d.settings.sleepTargetMins / 60, label: d.settings.sleepMode === "manual" ? "your setting" : "suggested" };
   } else if (view === "sleepTiming") {
     // Minutes relative to midnight of the wake date: bedtime is negative (previous evening).
     points = dates.map((date) => {
@@ -89,7 +89,7 @@ export default function TrendsPage() {
     <div>
       <h1 className="h1">Trends</h1>
       <p className="muted small" style={{ marginTop: 8 }}>{formatDate(dates[0], { month: "short", day: "numeric" })} – {formatDate(d.date, { month: "short", day: "numeric" })} · {d.profile.label}</p>
-      <p className="lede">Two weeks of measurements. Gaps are days without data, shown as gaps, never as zero.</p>
+      <p className="lede">Your last two weeks. Gaps mean no data that day.</p>
 
       <div className="seg" role="group" aria-label="Metric" style={{ marginTop: 28 }}>
         {VIEWS.map((v) => <button key={v.key} aria-pressed={view === v.key} onClick={() => setView(v.key)}>{v.label}</button>)}
@@ -110,7 +110,7 @@ export default function TrendsPage() {
         )}
         <div style={{ display: "flex", gap: 16, alignItems: "center", flexWrap: "wrap", marginTop: 12 }}>
           <span className="small muted">{withData} of 14 days have data.</span>
-          {band && <span className="small muted"><Prov kind="compare">Dashed band</Prov> your range over the {cmp!.n} measured days before {last!.date} (prototype window: previous {BASELINE_WINDOW_DAYS} days, ≥{BASELINE_MIN_OBS} observations, assessed day excluded).</span>}
+          {band && <span className="small muted" title={`Range over the ${cmp!.n} measured days before ${last!.date} (previous ${BASELINE_WINDOW_DAYS} days, needs ${BASELINE_MIN_OBS}+ days, that day excluded).`}><Prov kind="compare">Shaded band</Prov> = your usual range</span>}
           <button className="btn btn-sm" onClick={() => setTable((t) => !t)} aria-expanded={table}>{table ? "Hide" : "Show"} data table</button>
         </div>
         {table && (

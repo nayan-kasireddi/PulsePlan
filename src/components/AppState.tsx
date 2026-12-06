@@ -1,5 +1,6 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import type { SleepSuggestion } from "@/lib/sleep";
 import type { AcceptedPlan, CheckIn, DailyMetrics, EveningFeedback, FixedEvent, FlexibleActivity, Profile, SleepSession, UserSettings } from "@/lib/types";
 
 export interface PlannerDoc {
@@ -15,6 +16,8 @@ export interface AppData {
   profile: Profile;
   access: { isAdmin: boolean; adminConfigured: boolean; sensorBioConfigured: boolean };
   settings: UserSettings;
+  /** Data-driven sleep suggestion for `date` (applied to settings unless sleepMode is "manual"). */
+  sleepSuggestion: SleepSuggestion;
   date: string;
   metrics: DailyMetrics[];
   sleep: SleepSession[];
@@ -93,13 +96,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       try {
         await api("/api/settings", { method: "PUT", body: JSON.stringify(s) });
         setData((d) => (d ? { ...d, settings: s } : d));
+        await reload(); // recompute the sleep suggestion / effective settings server-side
         return true;
       } catch (e) {
         toast({ title: "Settings not saved", body: (e as Error).message, tone: "bad" });
         return false;
       }
     },
-    [toast],
+    [toast, reload],
   );
 
   const savePlanner = useCallback(

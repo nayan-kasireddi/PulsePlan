@@ -2,6 +2,7 @@
 import type { ActivityKind, TimeWindow, UserSettings } from "@/lib/types";
 import { ACTIVITIES, ACTIVITY_KINDS } from "@/lib/activities";
 import { TimeInput } from "./ui";
+import { useApp } from "./AppState";
 import { durationLabel } from "@/lib/time";
 
 export const COMMON_ZONES = ["America/Chicago", "America/New_York", "America/Denver", "America/Los_Angeles", "America/Phoenix", "Europe/London", "Europe/Berlin", "Asia/Kolkata", "Asia/Tokyo", "Australia/Sydney", "UTC"];
@@ -15,6 +16,9 @@ export function zoneOptions(current: string) {
 }
 
 export function SleepFields({ s, set }: { s: UserSettings; set: (s: UserSettings) => void }) {
+  const { data } = useApp();
+  const sug = data?.sleepSuggestion;
+  const manual = s.sleepMode === "manual";
   return (
     <div style={{ display: "grid", gap: 16 }}>
       <div className="grid-2">
@@ -26,20 +30,25 @@ export function SleepFields({ s, set }: { s: UserSettings; set: (s: UserSettings
         </div>
         <TimeInput id="st-wake" label="Required wake-up time" minutes={s.wakeTime} onChange={(m) => set({ ...s, wakeTime: m })} hint="Default for tomorrow; change it per day in the planner." />
       </div>
-      <div className="grid-2">
-        <div className="field">
-          <label htmlFor="st-target">Sleep target you choose</label>
-          <select id="st-target" className="select" value={s.sleepTargetMins} onChange={(e) => set({ ...s, sleepTargetMins: Number(e.target.value) })}>
-            {Array.from({ length: 13 }, (_, i) => 360 + i * 15).map((m) => <option key={m} value={m}>{durationLabel(m)}</option>)}
-          </select>
-          <span className="hint">Your own goal. The wearable does not set or measure this target.</span>
+      <div className="sleep-mode">
+        <div>
+          <div className="label">Sleep length</div>
+          <div className="h3" style={{ marginTop: 4 }}>{manual ? `Your own: ${durationLabel(s.sleepTargetMins)} + ${s.fallAsleepMins} min to settle` : sug ? `Suggested from your data: ${durationLabel(sug.asleepMins)} + ${sug.settleMins} min to settle` : "Suggested from your data"}</div>
         </div>
-        <div className="field">
-          <label htmlFor="st-fall">Time to fall asleep (your estimate)</label>
-          <input id="st-fall" className="input num" type="number" min={0} max={120} step={5} value={s.fallAsleepMins} onChange={(e) => set({ ...s, fallAsleepMins: Math.min(120, Math.max(0, Number(e.target.value) || 0)) })} />
-          <span className="hint">minutes</span>
-        </div>
+        <button type="button" className="btn btn-sm" onClick={() => set({ ...s, sleepMode: manual ? "auto" : "manual", ...(manual || !sug ? {} : { sleepTargetMins: sug.asleepMins, fallAsleepMins: sug.settleMins }) })}>{manual ? "Use the suggestion" : "Set my own"}</button>
       </div>
+      {manual && <div className="grid-2">
+        <div className="field">
+          <label htmlFor="st-target">Sleep length</label>
+          <select id="st-target" className="select" value={s.sleepTargetMins} onChange={(e) => set({ ...s, sleepTargetMins: Number(e.target.value) })}>
+            {Array.from({ length: 17 }, (_, i) => 420 + i * 15).map((m) => <option key={m} value={m}>{durationLabel(m)}</option>)}
+          </select>
+        </div>
+        <div className="field">
+          <label htmlFor="st-fall">Minutes to settle</label>
+          <input id="st-fall" className="input num" type="number" min={0} max={120} step={5} value={s.fallAsleepMins} onChange={(e) => set({ ...s, fallAsleepMins: Math.min(120, Math.max(0, Number(e.target.value) || 0)) })} />
+        </div>
+      </div>}
     </div>
   );
 }

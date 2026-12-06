@@ -26,7 +26,6 @@ export const ACTIVITIES: Record<ActivityKind, ActivityMeta> = {
   other: { kind: "other", label: "Other", image: "recovery", alt: "Silhouette with arms open toward a low sun", defaultIntensity: "moderate", defaultMins: 30, exercise: false },
 };
 
-export const SLEEP_IMAGE = { image: "sleep", alt: "A cat asleep under a white duvet" };
 export const RECOVERY_IMAGE = { image: "recovery", alt: "Silhouette with arms open toward a low sun" };
 
 export const ACTIVITY_KINDS = Object.keys(ACTIVITIES) as ActivityKind[];

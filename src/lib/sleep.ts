@@ -97,3 +97,74 @@ export function estimateSleepShortfall(sessions: SleepSession[], targetMins: num
   }
   return { totalShortfallMins: nightsWithData ? shortfall : null, nightsWithData, nightsMissing: lookbackDays - nightsWithData, perNight };
 }
+
+/* ------------------------------------------------------------------------------------------------
+ * Suggested sleep (planning suggestion, not a medical recommendation). Rules S1–S4 in
+ * docs/PLANNING_RULES.md. Deterministic; only uses measured main sleeps that end BEFORE `date`.
+ * ---------------------------------------------------------------------------------------------- */
+export const SLEEP_GUIDELINE = { minMins: 7 * 60, maxMins: 9 * 60, baseMins: 8 * 60 } as const;
+export const DEFAULT_SETTLE_MINS = 15;
+
+export interface SleepBasis {
+  kind: "guideline" | "measured" | "default";
+  text: string;
+}
+export interface SleepSuggestion {
+  /** Suggested time asleep. */
+  asleepMins: number;
+  /** Expected time in bed but not asleep (falling asleep + awake), from your data or a default. */
+  settleMins: number;
+  /** asleepMins + settleMins */
+  inBedMins: number;
+  recentAvgAsleepMins: number | null;
+  nightsUsed: number;
+  basis: SleepBasis[];
+}
+
+const round5 = (n: number) => Math.round(n / 5) * 5;
+const round15 = (n: number) => Math.round(n / 15) * 15;
+const median = (xs: number[]) => {
+  const s = [...xs].sort((a, b) => a - b);
+  const m = s.length >> 1;
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+};
+
+export function suggestSleep(sessions: SleepSession[], date: string, lookbackDays = 7): SleepSuggestion {
+  const [y, m, d] = date.split("-").map(Number);
+  const window = new Set<string>();
+  for (let i = 1; i <= lookbackDays; i++) window.add(new Date(Date.UTC(y, m - 1, d - i)).toISOString().slice(0, 10));
+  // Include the night that ended this morning (wakeDate === date) as well: it is the latest data.
+  window.add(date);
+  const nights = sessions.filter((s) => s.isMainSleep && window.has(s.wakeDate) && s.asleepMins != null && s.asleepMins > 0);
+  const basis: SleepBasis[] = [{ kind: "guideline", text: "Adults: 7–9 h of sleep. We start from 8 h." }];
+
+  // S1 base
+  let asleep: number = SLEEP_GUIDELINE.baseMins;
+
+  // S2 recent shortfall (needs ≥3 measured nights): add half the average nightly shortfall, ≤ 1 h.
+  let avg: number | null = null;
+  if (nights.length >= 3) {
+    avg = nights.reduce((a, s) => a + (s.asleepMins as number), 0) / nights.length;
+    const short = SLEEP_GUIDELINE.baseMins - avg;
+    if (short >= 20) {
+      const add = Math.min(60, round15(short / 2));
+      asleep += add;
+      basis.push({ kind: "measured", text: `You averaged ${Math.floor(avg / 60)} h ${Math.round(avg % 60)} min asleep over ${nights.length} nights, so we add ${add} min to help you catch up.` });
+    } else {
+      basis.push({ kind: "measured", text: `You averaged ${Math.floor(avg / 60)} h ${Math.round(avg % 60)} min asleep over ${nights.length} nights. No catch-up needed.` });
+    }
+  }
+  // S3 bounds: never below 7 h, never above 9 h 30.
+  asleep = Math.max(SLEEP_GUIDELINE.minMins, Math.min(9 * 60 + 30, asleep));
+
+  // S4 settle time = median (time in bed − time asleep) on measured nights, 10–60 min; else default.
+  let settle = DEFAULT_SETTLE_MINS;
+  const gaps = nights.map((s) => s.inBedMins - (s.asleepMins as number)).filter((g) => g >= 0);
+  if (gaps.length >= 3) {
+    settle = Math.max(10, Math.min(60, round5(median(gaps))));
+    basis.push({ kind: "measured", text: `You usually spend ${settle} min in bed awake, so we leave room for that.` });
+  } else {
+    basis.push({ kind: "default", text: `We allow ${settle} min to fall asleep until your band has a few nights of data.` });
+  }
+  return { asleepMins: asleep, settleMins: settle, inBedMins: asleep + settle, recentAvgAsleepMins: avg, nightsUsed: nights.length, basis };
+}

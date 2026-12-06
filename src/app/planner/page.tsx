@@ -169,9 +169,9 @@ function PlannerInner() {
     <div>
       <header className="today-head" style={{ marginBottom: 28 }}>
         <div>
-          <h1 className="h1">Planner</h1>
+          <h1 className="h1">Plan</h1>
           <p className="muted small" style={{ marginTop: 8 }}>{formatDate(date)} · {settings.timeZone.replace(/_/g, " ")}</p>
-          <p className="lede">Add what is fixed and what you would like to fit in. Pulse Plan keeps your commitments and sleep target intact and shows every change it suggests.</p>
+          <p className="lede">Add what you have to do and what you want to do. We fit it around your sleep.</p>
         </div>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
           <button className="btn btn-primary btn-lg" onClick={run} disabled={!doc.flexible.length} aria-describedby={!doc.flexible.length ? "run-hint" : undefined}>
@@ -179,7 +179,7 @@ function PlannerInner() {
           </button>
         </div>
       </header>
-      {!doc.flexible.length && <p id="run-hint" className="hint" style={{ marginTop: -16, marginBottom: 20 }}>Add at least one flexible activity to plan.</p>}
+      {!doc.flexible.length && <p id="run-hint" className="hint" style={{ marginTop: -16, marginBottom: 20 }}>Add something you want to do first.</p>}
 
       {steps && (
         <div className="panel" style={{ marginBottom: 24 }} role="status" aria-live="polite">
@@ -212,14 +212,14 @@ function PlannerInner() {
                 <div className="bigtime" style={{ fontSize: "1.9rem", color: "var(--orange-hi)" }}>{clockLabel(current.windDownPos)}</div>
               </div>
             </div>
-            <p className="hint">{clockLabel(1440 + doc.wakeTomorrow)} wake − {durationLabel(settings.sleepTargetMins)} selected sleep target − {settings.fallAsleepMins} min to fall asleep. Your target, not a wearable measurement.</p>
+            <p className="hint">Wake {clockLabel(1440 + doc.wakeTomorrow)} − {durationLabel(settings.sleepTargetMins)} sleep − {settings.fallAsleepMins} min to settle.</p>
             {isToday && <button className="btn btn-sm" style={{ justifySelf: "start" }} onClick={() => update({ ...doc, dayStart: Math.ceil(localMinutes(Date.now(), settings.timeZone) / 15) * 15 })}>Plan from now</button>}
           </div>
 
           <div className="panel">
             <div className="seg" role="tablist" aria-label="Inputs" style={{ marginBottom: 14 }}>
-              <button role="tab" aria-selected={tab === "commitments"} onClick={() => setTab("commitments")}>Fixed ({doc.fixed.length})</button>
-              <button role="tab" aria-selected={tab === "activities"} onClick={() => setTab("activities")}>Flexible ({doc.flexible.length})</button>
+              <button role="tab" aria-selected={tab === "commitments"} onClick={() => setTab("commitments")}>Have to do ({doc.fixed.length})</button>
+              <button role="tab" aria-selected={tab === "activities"} onClick={() => setTab("activities")}>Want to do ({doc.flexible.length})</button>
             </div>
 
             {editing?.type === "fixed" ? (
@@ -229,7 +229,7 @@ function PlannerInner() {
             ) : tab === "commitments" ? (
               <div role="tabpanel">
                 {doc.fixed.length === 0 ? (
-                  <p className="small muted" style={{ marginBottom: 12 }}>Classes, work, meetings and appointments go here. They never move.</p>
+                  <p className="small muted" style={{ marginBottom: 12 }}>Classes, work, appointments. These never move.</p>
                 ) : (
                   <ul className="item-list">
                     {[...doc.fixed].sort((a, b) => a.start - b.start).map((f) => (
@@ -246,12 +246,12 @@ function PlannerInner() {
                     ))}
                   </ul>
                 )}
-                <button className="btn" style={{ marginTop: 12, width: "100%" }} onClick={() => setEditing({ type: "fixed" })}><Icon name="plus" /> Add commitment</button>
+                <button className="btn" style={{ marginTop: 12, width: "100%" }} onClick={() => setEditing({ type: "fixed" })}><Icon name="plus" /> Add class, work…</button>
               </div>
             ) : (
               <div role="tabpanel">
                 {doc.flexible.length === 0 ? (
-                  <p className="small muted" style={{ marginBottom: 12 }}>Workouts, study blocks and downtime you would like to fit in. Give each a priority and, if you like, a shorter or lighter alternative.</p>
+                  <p className="small muted" style={{ marginBottom: 12 }}>Workouts, study, downtime. We find the best time for each.</p>
                 ) : (
                   <ul className="item-list">
                     {[...doc.flexible].sort((a, b) => b.priority - a.priority).map((f) => {
@@ -322,7 +322,7 @@ function PlannerInner() {
             ) : (
               <Timeline columns={columns} rangeStart={firstStart} inBed={current.inBedPos} wake={current.wakePos} nowPos={nowPos} onOpen={setDetailId} onMove={moveActivity} />
             )}
-            <p className="hint" style={{ marginTop: 8 }}>Drag an orange block in “Your plan” to move it, or focus it and press Alt + ↑/↓. Fixed events are locked.</p>
+            <p className="hint" style={{ marginTop: 8 }}>Drag orange blocks to move them (or Alt + ↑/↓).</p>
           </div>
 
           <ol className="agenda tl-mobile" aria-label={view === "plan" ? "Your plan, as a list" : "Proposed plan, as a list"}>

@@ -8,11 +8,12 @@ import { ReminderEngine } from "./Reminders";
 import { EvidenceDrawer } from "./Evidence";
 import { Prov } from "./ui";
 import { gsap, prefersReducedMotion } from "./motion";
+import { Ambient } from "./fx";
 import { SOURCE_LABEL } from "@/lib/types";
 
 const NAV = [
   { href: "/today", label: "Today", icon: "today" },
-  { href: "/planner", label: "Planner", icon: "planner" },
+  { href: "/planner", label: "Plan", icon: "planner" },
   { href: "/trends", label: "Trends", icon: "trends" },
   { href: "/settings", label: "Settings", icon: "settings" },
 ] as const;
@@ -102,12 +103,14 @@ export function Shell({ children }: { children: React.ReactNode }) {
   if (path === "/welcome") return <>{children}<Toasts /></>;
 
   return (
+    <>
+    <Ambient />
     <div className="shell">
       <a href="#main" className="sr-only">Skip to content</a>
       <BrandIntro />
       <aside className="rail">
         <Link href="/today" className="wordmark" aria-label="Pulse Plan home">
-          <PulseMark />
+          <PulseMark size={34} />
           <span className="display">Pulse <span style={{ color: "var(--orange)" }}>Plan</span></span>
         </Link>
         <nav className="nav" aria-label="Main">
@@ -119,8 +122,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
           ))}
         </nav>
         <div className="rail-foot">
-          <button className="btn btn-ghost" style={{ justifyContent: "flex-start", paddingLeft: 12 }} onClick={() => setEvidenceOpen(true)}>
-            <Icon name="info" /> Data & evidence
+          <button className="btn btn-ghost btn-sm" style={{ justifyContent: "flex-start", paddingLeft: 12 }} onClick={() => setEvidenceOpen(true)}>
+            <Icon name="info" size={16} /> About your data
           </button>
           {data && (
             <div className="small" style={{ padding: "0 12px" }}>
@@ -137,7 +140,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <span className="display" style={{ fontSize: "1.4rem" }}>Pulse <span style={{ color: "var(--orange)" }}>Plan</span></span>
           </Link>
           <button className="btn btn-ghost btn-sm" onClick={() => setEvidenceOpen(true)}>
-            <Icon name="info" size={18} /> Evidence
+            <Icon name="info" size={18} /> About data
           </button>
         </div>
         {error ? (
@@ -168,5 +171,6 @@ export function Shell({ children }: { children: React.ReactNode }) {
       <EvidenceDrawer />
       <Toasts />
     </div>
+    </>
   );
 }
