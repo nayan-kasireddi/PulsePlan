@@ -19,7 +19,7 @@ Vercel runs the Next.js app; **Supabase stores all data** (local SQLite is not u
 | `SUPABASE_SECRET_KEY` | `sb_secret_…` (Supabase → Project Settings → API Keys) |
 | `SENSORBIO_API_KEY` | Sensor Bio org API key |
 | `PULSEPLAN_ADMIN_PASSCODE` | long random passcode (unlocks real participant data) |
-| `PULSEPLAN_SESSION_SECRET` | long random string, e.g. `openssl rand -hex 32` (signs login sessions; if unset, one is derived from the passcode, so changing the passcode signs everyone out) |
+| `PULSEPLAN_SESSION_SECRET` | long random string, e.g. `openssl rand -hex 32` (signs login and admin cookies; at least 32 characters. If unset, the server generates a random key once and stores it in Supabase. Never derived from the passcode) |
 | `READINESS_MODEL_MODE` | `pending` (until the teammate's model exists) |
 
 Optional: `READINESS_MODEL_URL`, `READINESS_MODEL_TOKEN`, `VAPID_*`.

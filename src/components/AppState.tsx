@@ -14,8 +14,10 @@ export interface PlannerDoc {
 
 export interface AppData {
   profile: Profile;
-  /** Real name of the selected participant (admin-unlocked sessions only, else null). */
+  /** Real name of the selected participant (admin-unlocked sessions or the participant's own account; else null). */
   profileName: string | null;
+  /** Band link status for the selected profile (see components/BandStatus.tsx). */
+  band: { state: "linked" | "admin" | "none" | "demo"; profileId: string | null; name: string | null };
   access: { isAdmin: boolean; adminConfigured: boolean; sensorBioConfigured: boolean; accountsEnabled: boolean };
   /** The signed-in person (own email only), or null for guests. */
   account: { email: string; linked: boolean } | null;
@@ -43,7 +45,7 @@ interface Ctx {
   data: AppData | null;
   error: string | null;
   loading: boolean;
-  reload: () => Promise<void>;
+  reload: () => Promise<AppData | null>;
   saveSettings: (s: UserSettings) => Promise<boolean>;
   savePlanner: (p: PlannerDoc) => void;
   acceptPlan: (p: PlannerDoc) => Promise<AcceptedPlan | null>;
@@ -91,8 +93,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setError(null);
       const d = await api<AppData>("/api/state");
       setData(d);
+      return d;
     } catch (e) {
       setError((e as Error).message);
+      return null;
     } finally {
       setLoading(false);
     }
@@ -102,7 +106,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     reload();
   }, [reload]);
 
-  // Signed-in, linked accounts: refresh their own band data in the background when it is stale.
+  // Signed-in, linked accounts: refresh their own band data in the background when it is stale
+  // (once per signed-in account per page load).
+  const syncFor = data?.account?.email ?? null;
+  useEffect(() => { syncTried.current = false; }, [syncFor]);
   useEffect(() => {
     if (!data?.syncDue || syncTried.current) return;
     syncTried.current = true;

@@ -56,7 +56,7 @@ export function EvidenceDrawer() {
             <div><b>{data.lastSync ? new Date(data.lastSync.at).toLocaleDateString([], { month: "short", day: "numeric" }) : "—"}</b><span>last sync</span></div>
             <div><b>{modelOn ? "On" : "Soon"}</b><span>readiness model</span></div>
           </div>
-          <p className="ev-note">{data.profile.label} · {SOURCE_LABEL[data.profile.source]}</p>
+          <p className="ev-note">{data.profileName ?? data.profile.label} · {SOURCE_LABEL[data.profile.source]}</p>
         </section>
 
         <section>

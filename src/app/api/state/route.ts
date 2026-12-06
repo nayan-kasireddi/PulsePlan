@@ -18,11 +18,20 @@ export async function GET(req: Request) {
   const url = new URL(req.url);
   const date = url.searchParams.get("date") || todayIn(tz);
   const m = await getMeasurements(profile);
+  const real = profile.source !== "synthetic_demo";
+  const own = Boolean(account?.profileId && account.profileId === profile.id);
+  // A participant's name goes only to an admin-unlocked session or to that participant's own account.
+  const profileName = real && (isAdmin || own) ? ((await loadParticipantNames())?.[profile.id] ?? null) : null;
   const { settings, sleepSuggestion } = withSleepSuggestion(saved, m.sleep, date);
   return json({
     profile,
-    // Real name of the selected participant: admin-unlocked sessions only.
-    profileName: isAdmin && profile.source === "sensorbio_api" ? ((await loadParticipantNames())?.[profile.id] ?? null) : null,
+    profileName,
+    // One band status for every screen: own linked band, admin viewing a participant, not linked yet, or demo.
+    band: {
+      state: own ? "linked" : isAdmin && real ? "admin" : account && !account.profileId ? "none" : "demo",
+      profileId: real ? profile.id : null,
+      name: profileName,
+    },
     access: { isAdmin, adminConfigured: adminConfigured(), sensorBioConfigured: sensorBioConfigured(), accountsEnabled: accountsEnabled() },
     // The signed-in person's own email and link status only (never other accounts).
     account: account ? { email: account.email, linked: Boolean(account.profileId) } : null,

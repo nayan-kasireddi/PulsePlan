@@ -4,43 +4,40 @@ import crypto from "node:crypto";
 import { getProfileRow } from "./db";
 import { DEMO_PROFILE } from "./demo/synthetic";
 import { GUEST_COOKIE, SESSION_COOKIE, getAccount, verifySession, type Account } from "./accounts";
+import { appSecret, isBrowserId, safeEqual } from "./secret";
 import type { Profile } from "@/lib/types";
 
 /**
  * Access boundary (hackathon-proportional):
  * - Anyone can use the explicitly labelled synthetic demo profile.
  * - Real participant data requires the local admin passcode (PULSEPLAN_ADMIN_PASSCODE).
- *   Unlocking sets an HMAC-signed httpOnly cookie. Without a configured passcode,
- *   real-data access is disabled entirely.
+ *   Unlocking sets an HMAC-signed httpOnly cookie bound to the session that entered it
+ *   (the account, or this browser's guest id), so signing out or switching accounts ends
+ *   admin access. Without a configured passcode, real-data access is disabled entirely.
  * - Each browser gets an anonymous random key (pp_uid) that scopes its own settings/plans.
  */
 export const UID_COOKIE = "pp_uid";
 export const ADMIN_COOKIE = "pp_admin";
 export const PROFILE_COOKIE = "pp_profile";
 
-function secret() {
-  const pass = process.env.PULSEPLAN_ADMIN_PASSCODE;
-  const s = process.env.PULSEPLAN_SESSION_SECRET || (pass ? `pp:${pass}` : "");
-  return s;
-}
-
 export function adminConfigured() {
   return Boolean(process.env.PULSEPLAN_ADMIN_PASSCODE);
 }
 
-export function signAdmin(): string {
+const adminMac = async (exp: number, subject: string) => crypto.createHmac("sha256", await appSecret()).update(`admin.${exp}.${subject}`).digest("hex");
+
+/** Admin unlock for 12 h, valid only for `subject` (the uid of the session that entered the passcode). */
+export async function signAdmin(subject: string): Promise<string> {
   const exp = Date.now() + 12 * 3600 * 1000;
-  const mac = crypto.createHmac("sha256", secret()).update(`admin.${exp}`).digest("hex");
-  return `${exp}.${mac}`;
+  return `${exp}.${await adminMac(exp, subject)}`;
 }
 
-export function verifyAdminToken(token: string | undefined): boolean {
-  if (!token || !adminConfigured()) return false;
+export async function verifyAdminToken(token: string | undefined, subject: string): Promise<boolean> {
+  if (!token || !adminConfigured() || !subject || subject === "anonymous") return false;
   const [expS, mac] = token.split(".");
   const exp = Number(expS);
   if (!exp || exp < Date.now() || !mac) return false;
-  const expected = crypto.createHmac("sha256", secret()).update(`admin.${exp}`).digest("hex");
-  return mac.length === expected.length && crypto.timingSafeEqual(Buffer.from(mac), Buffer.from(expected));
+  return safeEqual(mac, await adminMac(exp, subject));
 }
 
 export function checkPasscode(input: string): boolean {
@@ -48,18 +45,20 @@ export function checkPasscode(input: string): boolean {
   if (!pass) return false;
   const a = crypto.createHash("sha256").update(input).digest();
   const b = crypto.createHash("sha256").update(pass).digest();
-  return crypto.timingSafeEqual(a, b);
+  return crypto.timingSafeEqual(a, b); // equal-length digests: never throws
 }
 
 export async function getSession() {
   const jar = await cookies();
-  const isAdmin = verifyAdminToken(jar.get(ADMIN_COOKIE)?.value);
   // Signed-in account: settings, plans and check-ins follow the account (not the browser),
   // and the profile is the participant the account was linked to with an invite code.
-  const email = verifySession(jar.get(SESSION_COOKIE)?.value);
-  const account: Account | null = email ? await getAccount(email) : null;
-  const uid = account ? `acct:${account.id}` : jar.get(UID_COOKIE)?.value || "anonymous";
+  const sess = await verifySession(jar.get(SESSION_COOKIE)?.value);
+  const found = sess ? await getAccount(sess.email) : null;
+  const account: Account | null = found && found.id === sess!.id ? found : null; // a re-created email never inherits old sessions
+  const browser = jar.get(UID_COOKIE)?.value;
+  const uid = account ? `acct:${account.id}` : isBrowserId(browser) ? browser : "anonymous";
   const guest = !account && jar.get(GUEST_COOKIE)?.value === "1";
+  const isAdmin = await verifyAdminToken(jar.get(ADMIN_COOKIE)?.value, uid);
   let profile: Profile = DEMO_PROFILE;
   const requested = jar.get(PROFILE_COOKIE)?.value;
   if (isAdmin && requested) {

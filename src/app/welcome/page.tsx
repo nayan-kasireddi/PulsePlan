@@ -1,11 +1,14 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useApp } from "@/components/AppState";
+import { api, useApp } from "@/components/AppState";
+import { WAKE_ASKED_KEY } from "@/components/Shell";
+import { emptyDoc } from "@/lib/plannerDoc";
 import { Icon, PulseMark } from "@/components/Icon";
 import { ActivityImage } from "@/components/ui";
 import { Ambient, BandShowcase, CountUp, Tagline, useLogoDraw } from "@/components/fx";
 import { DemoReel } from "@/components/Demo";
+import { WakePicker } from "@/components/WakePicker";
 import { gsap, useGSAP } from "@/components/motion";
 import { zoneOptions } from "@/components/SettingsForm";
 import { ACTIVITIES, ACTIVITY_KINDS } from "@/lib/activities";
@@ -18,27 +21,6 @@ const SLOTS: { id: string; label: string; w: TimeWindow }[] = [
   { id: "midday", label: "Midday", w: { start: 11 * 60 + 30, end: 13 * 60 + 30 } },
   { id: "evening", label: "Evening", w: { start: 17 * 60, end: 19 * 60 + 30 } },
 ];
-const QUICK_WAKE = [6 * 60, 6 * 60 + 30, 7 * 60, 7 * 60 + 30, 8 * 60, 9 * 60];
-
-function WakePicker({ value, onChange }: { value: number; onChange: (m: number) => void }) {
-  const bump = (d: number) => onChange((value + d + 1440) % 1440);
-  const l = clockLabel(value);
-  const v = `${String(Math.floor(value / 60)).padStart(2, "0")}:${String(value % 60).padStart(2, "0")}`;
-  return (
-    <div className="wake">
-      <div className="wake-row">
-        <button type="button" className="wake-step" onClick={() => bump(-15)} aria-label="15 minutes earlier"><Icon name="down" /></button>
-        <div className="wake-time num" aria-live="polite">{l.replace(/ (am|pm)/, "")}<small>{l.slice(-2)}</small></div>
-        <button type="button" className="wake-step" onClick={() => bump(15)} aria-label="15 minutes later"><Icon name="up" /></button>
-      </div>
-      <div className="qa-chips" role="group" aria-label="Common wake-up times">
-        {QUICK_WAKE.map((m) => <button key={m} type="button" className="chip" aria-pressed={m === value} onClick={() => onChange(m)}>{clockLabel(m)}</button>)}
-      </div>
-      <label className="tiny muted wake-exact">Exact time <input type="time" className="input num" value={v} step={300} onChange={(e) => { const [h, mm] = e.target.value.split(":").map(Number); if (Number.isFinite(h) && Number.isFinite(mm)) onChange(h * 60 + mm); }} /></label>
-    </div>
-  );
-}
-
 function Toggle({ on, set, title, sub }: { on: boolean; set: (v: boolean) => void; title: string; sub: string }) {
   return (
     <button type="button" role="switch" aria-checked={on} className="toggle-row" onClick={() => set(!on)}>
@@ -74,7 +56,7 @@ function HeroArt({ bedtime }: { bedtime: string }) {
 }
 
 export default function Welcome() {
-  const { data, saveSettings } = useApp();
+  const { data, saveSettings, reload } = useApp();
   const router = useRouter();
   const [s, setS] = useState<UserSettings | null>(null);
   const [step, setStep] = useState(0); // 0 intro, 1–3 steps, 4 result
@@ -110,6 +92,14 @@ export default function Welcome() {
   const finish = async () => {
     setSaving(true);
     const ok = await saveSettings({ ...s, sleepMode: "auto", onboarded: true });
+    // Setup just asked the wake-up time, so today's "Welcome back" question is already answered.
+    // Use the state reloaded after saving: the time zone chosen in setup can change "today".
+    const fresh = ok ? await reload() : null;
+    if (fresh && !(fresh.planner && fresh.planner.date === fresh.date)) {
+      await api("/api/planner", { method: "PUT", body: JSON.stringify(emptyDoc(fresh.date, fresh.settings)) }).catch(() => {});
+      await reload();
+    }
+    try { if (fresh) sessionStorage.setItem(WAKE_ASKED_KEY, fresh.date); } catch {}
     setSaving(false);
     if (ok) router.replace("/home");
   };

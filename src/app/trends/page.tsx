@@ -88,7 +88,7 @@ export default function TrendsPage() {
   return (
     <div>
       <h1 className="h1">Trends</h1>
-      <p className="muted small" style={{ marginTop: 8 }}>{formatDate(dates[0], { month: "short", day: "numeric" })} – {formatDate(d.date, { month: "short", day: "numeric" })} · {d.profile.label}</p>
+      <p className="muted small" style={{ marginTop: 8 }}>{formatDate(dates[0], { month: "short", day: "numeric" })} – {formatDate(d.date, { month: "short", day: "numeric" })} · {d.profileName ?? d.profile.label}</p>
       <p className="lede">Your last two weeks. Gaps mean no data that day.</p>
 
       <div className="seg" role="group" aria-label="Metric" style={{ marginTop: 28 }}>

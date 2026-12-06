@@ -22,8 +22,15 @@ export function defaultSettings(timeZone: string): UserSettings {
   };
 }
 
+/** Profile slot for a person's own latest settings (not tied to any participant). */
+export const PERSON_PROFILE = "_";
+
+/** Settings for this person + profile; falls back to the person's latest settings, then their demo setup. */
 export async function getSettings(uid: string, profile: Profile): Promise<UserSettings> {
-  const saved = await getDoc<UserSettings>(uid, profile.id, "settings");
+  const saved =
+    (await getDoc<UserSettings>(uid, profile.id, "settings")) ??
+    (await getDoc<UserSettings>(uid, PERSON_PROFILE, "settings")) ??
+    (profile.id !== DEMO_PROFILE.id ? await getDoc<UserSettings>(uid, DEMO_PROFILE.id, "settings") : null);
   const d = defaultSettings(profile.timeZone);
   return saved ? { ...d, ...saved, notifications: { ...d.notifications, ...saved.notifications } } : d;
 }

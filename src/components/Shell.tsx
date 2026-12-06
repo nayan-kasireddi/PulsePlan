@@ -9,6 +9,7 @@ import { EvidenceDrawer } from "./Evidence";
 import { Prov } from "./ui";
 import { gsap, prefersReducedMotion } from "./motion";
 import { Ambient, Tagline, usePointerFx } from "./fx";
+import { BandStatusLine } from "./BandStatus";
 import { SOURCE_LABEL } from "@/lib/types";
 
 const NAV = [
@@ -84,6 +85,12 @@ function Toasts() {
   );
 }
 
+/** The daily "Welcome back" wake-up question is asked at most once per day per browser tab session. */
+export const WAKE_ASKED_KEY = "pp.wakeAsked";
+function wakeAskedToday(date: string): boolean {
+  try { return sessionStorage.getItem(WAKE_ASKED_KEY) === date; } catch { return false; }
+}
+
 function SourceBadge() {
   const { data } = useApp();
   if (!data) return null;
@@ -98,15 +105,18 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const here = NAV.find((n) => active(n.href));
   usePointerFx();
 
-  // Start: sign in (or choose the demo), then first-time setup, then the app.
+  // Start: sign in (or choose the demo) → first-time setup once → then each day, a returning
+  // account is asked only for tomorrow's wake-up time ("Welcome back"), then the app.
   const needsLogin = Boolean(data && data.access.accountsEnabled && !data.account && !data.guest);
   useEffect(() => {
     if (!data) return;
     if (needsLogin) { if (path !== "/login") router.replace("/login"); return; }
-    if (!data.settings.onboarded && path !== "/welcome") router.replace("/welcome");
+    if (path === "/login") return; // the login page moves on by itself after sign-in
+    if (!data.settings.onboarded) { if (path !== "/welcome") router.replace("/welcome"); return; }
+    if (data.account && !data.planner && path !== "/welcome-back" && path !== "/welcome" && !wakeAskedToday(data.date)) router.replace("/welcome-back");
   }, [data, needsLogin, path, router]);
 
-  if (path === "/welcome" || path === "/login") return <>{children}<Toasts /></>;
+  if (path === "/welcome" || path === "/login" || path === "/welcome-back") return <>{children}<Toasts /></>;
 
   return (
     <>
@@ -134,8 +144,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
           </button>
           {data && (
             <div className="small rail-who" style={{ padding: "0 12px" }}>
-              <div style={{ fontWeight: 600 }}>{data.account ? (data.account.linked ? "Your band" : "No band linked") : "Guest"}</div>
-              {data.account && <div className="tiny muted rail-email">{data.account.email}</div>}
+              <BandStatusLine d={data} className="rail-band" />
+              <div className="tiny muted rail-email">{data.account ? data.account.email : "Guest"}</div>
               <SourceBadge />
             </div>
           )}

@@ -58,7 +58,7 @@ function SceneArt({ k }: { k: (typeof SCENES)[number]["key"] }) {
   );
 }
 
-export function DemoReel({ onDone }: { onDone: () => void }) {
+export function DemoReel({ onDone, cta = "Set up my plan" }: { onDone: () => void; cta?: string }) {
   const [i, setI] = useState(0);
   const [paused, setPaused] = useState(false);
   const [reduced] = useState(() => prefersReducedMotion());
@@ -158,7 +158,7 @@ export function DemoReel({ onDone }: { onDone: () => void }) {
         <div className="row">
           {i > 0 && <button className="btn btn-ghost" onClick={() => setI(i - 1)}>Back</button>}
           {last ? (
-            <button className="btn btn-primary btn-lg magnetic" onClick={finish} autoFocus>Set up my plan <Icon name="arrowRight" /></button>
+            <button className="btn btn-primary btn-lg magnetic" onClick={finish} autoFocus>{cta} <Icon name="arrowRight" /></button>
           ) : (
             <button className="btn btn-primary btn-lg" onClick={() => setI(i + 1)}>Next <Icon name="arrowRight" /></button>
           )}

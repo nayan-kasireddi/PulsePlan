@@ -1,10 +1,11 @@
 "use client";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, useApp } from "@/components/AppState";
 import { Icon, PulseMark } from "@/components/Icon";
 import { Ambient, BandShowcase, Tagline } from "@/components/fx";
 import { gsap, useGSAP } from "@/components/motion";
+import { DemoReel } from "@/components/Demo";
 
 type Mode = "signin" | "signup";
 
@@ -19,6 +20,13 @@ export default function LoginPage() {
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
+  // The intro plays first on a fresh visit and after every sign-out (sign-out clears "pp.demo").
+  const [intro, setIntro] = useState(false);
+  useEffect(() => { try { if (!sessionStorage.getItem("pp.demo")) setIntro(true); } catch {} }, []);
+  // Already signed in (or exploring)? Skip the form.
+  useEffect(() => {
+    if (data && (data.account || data.guest) && !busy) router.replace("/home");
+  }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useGSAP(() => {
     const mm = gsap.matchMedia();
@@ -27,11 +35,12 @@ export default function LoginPage() {
       gsap.from(".login-title .w", { yPercent: 115, duration: 1, stagger: 0.07, ease: "expo.out" });
     });
     return () => mm.revert();
-  }, { scope: root, dependencies: [mode] });
+  }, { scope: root, dependencies: [mode, intro] });
 
+  // New accounts (and guests) get the one-time setup; returning accounts only confirm tomorrow's wake-up.
   const enter = async () => {
-    await reload();
-    router.replace("/home"); // the app shell sends first-time users on to setup
+    const d = await reload();
+    router.replace(d?.account && d.settings.onboarded ? "/welcome-back" : d?.settings.onboarded ? "/home" : "/welcome");
   };
 
   const submit = async (e: React.FormEvent) => {
@@ -54,6 +63,7 @@ export default function LoginPage() {
   };
 
   const disabled = data ? !data.access.accountsEnabled : false;
+  if (intro) return <main className="welcome"><Ambient /><DemoReel cta="Get started" onDone={() => setIntro(false)} /></main>;
 
   return (
     <main className="welcome login" ref={root}>

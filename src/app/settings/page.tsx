@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { BandStatusLine, bandStatus } from "@/components/BandStatus";
+import { WAKE_ASKED_KEY } from "@/components/Shell";
 import { api, useApp } from "@/components/AppState";
 import { Icon } from "@/components/Icon";
 import { Notice, Prov } from "@/components/ui";
@@ -116,9 +118,10 @@ function DataSource() {
 
   return (
     <div style={{ display: "grid", gap: 18 }}>
-      <p className="small">
-        Current profile: <strong>{d.profileName ?? d.profile.label}</strong>{d.profileName && <span className="muted"> ({d.profile.id.toUpperCase()})</span>} · {d.profile.source === "synthetic_demo" ? <Prov kind="synthetic">Synthetic demo data</Prov> : <Prov kind="measured">{SOURCE_LABEL[d.profile.source]}</Prov>}
-      </p>
+      <div className="row" style={{ gap: 12 }}>
+        <BandStatusLine d={d} />
+        {d.profile.source === "synthetic_demo" ? <Prov kind="synthetic">Synthetic demo data</Prov> : <Prov kind="measured">{SOURCE_LABEL[d.profile.source]}</Prov>}
+      </div>
       {!d.access.isAdmin ? (
         <>
           <p className="small muted">Real participant data is kept behind a local admin passcode. Visitors can only see the synthetic demo.</p>
@@ -217,98 +220,68 @@ function DataSource() {
 }
 
 /** Who is signed in, whether their band is linked, link with a code, sign out. */
+/**
+ * Account + band status, and the one way out: "Sign out". It ends the session and any admin
+ * access, forgets this browser's local reminders and prompts, and plays the intro again.
+ * Accounts keep their setup and plans; a guest's demo setup is wiped so the next person starts fresh.
+ */
 function AccountCard() {
   const { data, reload, toast } = useApp();
   const router = useRouter();
   const d = data!;
   const [code, setCode] = useState("");
   const [err, setErr] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
   const signOut = async () => {
-    await api("/api/auth/logout", { method: "POST" });
-    try { sessionStorage.removeItem("pp.demo"); } catch {}
-    await reload();
-    router.replace("/login");
+    setBusy("out");
+    try {
+      await api("/api/auth/logout", { method: "POST" });
+      try {
+        ["pp.reminders.v1", "pp.notifPrompt.v1"].forEach((k) => localStorage.removeItem(k));
+        ["pp.intro", "pp.demo", WAKE_ASKED_KEY].forEach((k) => sessionStorage.removeItem(k));
+      } catch {}
+      await reload();
+      router.replace("/login");
+    } catch (e) {
+      toast({ title: "Could not sign out", body: (e as Error).message, tone: "bad" });
+      setBusy(null);
+    }
   };
   const link = async (e: React.FormEvent) => {
     e.preventDefault();
-    setErr(null); setBusy(true);
+    setErr(null); setBusy("link");
     try {
       await api("/api/auth/link", { method: "POST", body: JSON.stringify({ code }) });
       setCode("");
       await reload();
       toast({ title: "Band linked", body: "Loading your own data now." });
     } catch (e2) { setErr((e2 as Error).message); }
-    setBusy(false);
+    setBusy(null);
   };
-  if (!d.account) {
-    return (
-      <div className="acct card">
-        <span className="acct-ic" aria-hidden><Icon name="lock" size={24} /></span>
-        <div><h3 className="h3">You’re exploring the demo</h3><p className="small muted" style={{ marginTop: 4 }}>Sign in to see your own band data and keep your plans on any device.</p></div>
-        <button className="btn btn-primary" onClick={signOut}>Sign in or create account</button>
-      </div>
-    );
-  }
+  const st = bandStatus(d);
   return (
     <div className="acct card">
-      <span className="acct-ic" aria-hidden><Icon name={d.account.linked ? "pulse" : "lock"} size={24} /></span>
-      <div>
-        <h3 className="h3">{d.account.email}</h3>
-        <p className="small" style={{ marginTop: 4, color: d.account.linked ? "var(--orange-hi)" : "var(--ivory-3)" }}>
-          {d.account.linked ? <>Your band is linked{d.lastSync ? ` · synced ${new Date(d.lastSync.at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : ""}</> : "No band linked yet. You’re seeing demo data."}
-        </p>
-        {!d.account.linked && (
+      <span className={`acct-ic ${st.linked ? "is-linked" : ""}`} aria-hidden><Icon name={st.linked ? "pulse" : "lock"} size={24} /></span>
+      <div className="acct-body">
+        <h3 className="h3">{d.account ? d.account.email : st.state === "admin" ? "Admin · not signed in" : "You’re exploring the demo"}</h3>
+        <BandStatusLine d={d} />
+        {d.account && !d.account.linked && (
           <form className="row" onSubmit={link} style={{ marginTop: 12 }}>
             <label htmlFor="link-code" className="sr-only">Band code</label>
             <input id="link-code" className="input num code-input" placeholder="ABCD-EFGH" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} maxLength={12} aria-invalid={!!err} />
-            <button className="btn btn-primary" disabled={busy || code.length < 4}>{busy ? "Linking…" : "Link my band"}</button>
+            <button className="btn btn-primary" disabled={!!busy || code.length < 4}>{busy === "link" ? "Linking…" : "Link my band"}</button>
             {err && <p className="error-text" role="alert" style={{ width: "100%" }}>{err}</p>}
           </form>
         )}
+        <p className="tiny muted acct-out-note">
+          {d.account
+            ? "Signing out ends admin access too. Your setup and plans stay with your account; the intro plays again."
+            : "Leaving clears this demo’s setup and plans, then the intro plays again so you can sign in."}
+        </p>
       </div>
-      <button className="btn btn-ghost" onClick={signOut}>Sign out</button>
-    </div>
-  );
-}
-
-/** Wipe this browser's saved setup, plans and check-ins and run the first-time setup again. */
-function StartOver() {
-  const { reload, toast } = useApp();
-  const router = useRouter();
-  const [armed, setArmed] = useState(false);
-  const [busy, setBusy] = useState(false);
-  useEffect(() => { if (!armed) return; const t = setTimeout(() => setArmed(false), 6000); return () => clearTimeout(t); }, [armed]);
-  const go = async () => {
-    setBusy(true);
-    try {
-      await api("/api/reset", { method: "POST" });
-      try { localStorage.removeItem("pp.reminders.v1"); localStorage.removeItem("pp.notifPrompt.v1"); sessionStorage.removeItem("pp.intro"); sessionStorage.removeItem("pp.demo"); } catch {}
-      await reload();
-      router.replace("/welcome");
-    } catch (e) {
-      toast({ title: "Could not start over", body: (e as Error).message, tone: "bad" });
-      setBusy(false);
-      setArmed(false);
-    }
-  };
-  return (
-    <div className="startover card">
-      <span className="startover-icon" aria-hidden><Icon name="reset" size={26} /></span>
-      <div>
-        <h3 className="h3">Start over as a new user</h3>
-        <p className="small muted" style={{ marginTop: 4 }}>Clears your setup, plans and check-ins, then plays the intro and setup again. Your account and band data are kept.</p>
-      </div>
-      <div className="row">
-        {!armed ? (
-          <button className="btn" onClick={() => setArmed(true)}><Icon name="reset" size={18} /> Start over</button>
-        ) : (
-          <>
-            <button className="btn btn-danger-solid" onClick={go} disabled={busy} autoFocus>{busy ? "Clearing…" : "Yes, clear and restart"}</button>
-            <button className="btn btn-ghost" onClick={() => setArmed(false)} disabled={busy}>Cancel</button>
-          </>
-        )}
-      </div>
+      <button className={`btn ${d.account ? "" : "btn-primary"}`} onClick={signOut} disabled={!!busy}>
+        <Icon name="back" size={18} /> {busy === "out" ? "Signing out…" : d.account ? "Sign out" : "Sign in or create account"}
+      </button>
     </div>
   );
 }
@@ -316,7 +289,16 @@ function StartOver() {
 export default function SettingsPage() {
   const { data, saveSettings, toast } = useApp();
   const [s, setS] = useState<UserSettings>(data!.settings);
-  const dirty = JSON.stringify(s) !== JSON.stringify(data!.settings);
+  // Follow server-side changes (switching participant, linking a band, a new sleep suggestion)
+  // unless the person has unsaved edits of their own.
+  const serverJson = JSON.stringify(data!.settings);
+  const [base, setBase] = useState(serverJson);
+  useEffect(() => {
+    if (serverJson === base) return;
+    setS((cur) => (JSON.stringify(cur) === base ? (JSON.parse(serverJson) as UserSettings) : cur));
+    setBase(serverJson);
+  }, [serverJson]); // eslint-disable-line react-hooks/exhaustive-deps
+  const dirty = JSON.stringify(s) !== serverJson;
   const save = async () => {
     if (!settingsValid(s)) return toast({ title: "Check your workout windows", body: "Each window must end after it starts.", tone: "bad" });
     if (await saveSettings(s)) toast({ title: "Settings saved", body: "Open the planner to recalculate today with the new values." });
@@ -324,7 +306,7 @@ export default function SettingsPage() {
   return (
     <div style={{ maxWidth: 820 }}>
       <h1 className="h1">Settings</h1>
-      <div style={{ marginTop: 28, display: "grid", gap: 16 }}><AccountCard /><StartOver /></div>
+      <div style={{ marginTop: 28 }}><AccountCard /></div>
 
       <section className="section" style={{ marginTop: 36 }} aria-labelledby="sleep-h">
         <h2 id="sleep-h" className="h2" style={{ marginBottom: 16 }}>Sleep</h2>

@@ -2,6 +2,7 @@ import "server-only";
 import crypto from "node:crypto";
 import { promisify } from "node:util";
 import { getDoc, listDocs, putDoc } from "./db";
+import { appSecret, safeEqual } from "./secret";
 
 /**
  * Pulse Plan accounts (email + password) and one-time invite codes that link an account to one
@@ -50,7 +51,7 @@ async function verifyPassword(pw: string, stored: string): Promise<boolean> {
   if (alg !== "scrypt" || !s || !k) return false;
   const expected = Buffer.from(k, "base64");
   const got = await scrypt(pw, Buffer.from(s, "base64"), expected.length);
-  return crypto.timingSafeEqual(got, expected);
+  return got.length === expected.length && crypto.timingSafeEqual(got, expected);
 }
 
 /* --------------------------------- invites --------------------------------- */
@@ -125,29 +126,26 @@ export const SESSION_COOKIE = "pp_session";
 export const GUEST_COOKIE = "pp_guest";
 const SESSION_DAYS = 30;
 
-function sessionSecret(): string {
-  const pass = process.env.PULSEPLAN_ADMIN_PASSCODE;
-  return process.env.PULSEPLAN_SESSION_SECRET || (pass ? `pp:${pass}` : "");
-}
-export const accountsEnabled = () => Boolean(sessionSecret());
+/** Accounts only need server storage; signing keys come from `appSecret()` (never the passcode). */
+export const accountsEnabled = () => true;
 
 const b64u = (s: string) => Buffer.from(s).toString("base64url");
-const mac = (payload: string) => crypto.createHmac("sha256", sessionSecret()).update(`session.${payload}`).digest("base64url");
+const mac = async (payload: string) => crypto.createHmac("sha256", await appSecret()).update(`session.${payload}`).digest("base64url");
 
-export function signSession(email: string): { value: string; maxAge: number } {
+/** Session cookie: email + account id + expiry, HMAC-signed. */
+export async function signSession(acc: { email: string; id: string }): Promise<{ value: string; maxAge: number }> {
   const exp = Date.now() + SESSION_DAYS * 86400000;
-  const payload = `${b64u(normalizeEmail(email))}.${exp}`;
-  return { value: `${payload}.${mac(payload)}`, maxAge: SESSION_DAYS * 86400 };
+  const payload = `${b64u(normalizeEmail(acc.email))}.${b64u(acc.id)}.${exp}`;
+  return { value: `${payload}.${await mac(payload)}`, maxAge: SESSION_DAYS * 86400 };
 }
 
-/** Returns the signed-in email, or null for a missing / expired / forged cookie. */
-export function verifySession(token: string | undefined): string | null {
-  if (!token || !accountsEnabled()) return null;
+/** Returns the signed-in { email, id }, or null for a missing / expired / forged cookie. */
+export async function verifySession(token: string | undefined): Promise<{ email: string; id: string } | null> {
+  if (!token) return null;
   const parts = token.split(".");
-  if (parts.length !== 3) return null;
-  const [e, expS, m] = parts;
+  if (parts.length !== 4) return null;
+  const [e, i, expS, m] = parts;
   if (!(Number(expS) > Date.now())) return null;
-  const expected = mac(`${e}.${expS}`);
-  if (m.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(m), Buffer.from(expected))) return null;
-  try { return Buffer.from(e, "base64url").toString("utf8"); } catch { return null; }
+  if (!safeEqual(m, await mac(`${e}.${i}.${expS}`))) return null;
+  try { return { email: Buffer.from(e, "base64url").toString("utf8"), id: Buffer.from(i, "base64url").toString("utf8") }; } catch { return null; }
 }

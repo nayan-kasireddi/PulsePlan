@@ -11,7 +11,8 @@ vi.mock("@/server/db", () => ({
 
 let A: typeof import("@/server/accounts");
 beforeAll(async () => {
-  process.env.PULSEPLAN_SESSION_SECRET = "test-secret-for-unit-tests";
+  delete process.env.PULSEPLAN_SESSION_SECRET; // exercise the stored random key (never the passcode)
+  process.env.PULSEPLAN_ADMIN_PASSCODE = "short-pass";
   A = await import("@/server/accounts");
 });
 
@@ -41,14 +42,26 @@ describe("accounts", () => {
     await expect(A.linkAccount(acc, "ABCD-EFGH")).rejects.toThrow(/not valid/);
   });
 
-  it("verifies only untampered, unexpired session cookies", () => {
-    const { value } = A.signSession("runner@example.com");
-    expect(A.verifySession(value)).toBe("runner@example.com");
-    const [e, exp, mac] = value.split(".");
+  it("verifies only untampered, unexpired session cookies", async () => {
+    const { value } = await A.signSession({ email: "runner@example.com", id: "id-1" });
+    expect(await A.verifySession(value)).toEqual({ email: "runner@example.com", id: "id-1" });
+    const [e, i, exp, mac] = value.split(".");
     const other = Buffer.from("p6@example.com").toString("base64url");
-    expect(A.verifySession(`${other}.${exp}.${mac}`)).toBeNull();
-    expect(A.verifySession(`${e}.${Number(exp) + 1}.${mac}`)).toBeNull();
-    expect(A.verifySession("garbage")).toBeNull();
-    expect(A.verifySession(undefined)).toBeNull();
+    expect(await A.verifySession(`${other}.${i}.${exp}.${mac}`)).toBeNull();
+    expect(await A.verifySession(`${e}.${Buffer.from("id-2").toString("base64url")}.${exp}.${mac}`)).toBeNull();
+    expect(await A.verifySession(`${e}.${i}.${Number(exp) + 1}.${mac}`)).toBeNull();
+    expect(await A.verifySession(`${e}.${i}.${exp}.${"é".repeat(mac.length)}`)).toBeNull(); // non-ASCII must not throw
+    expect(await A.verifySession("garbage")).toBeNull();
+    expect(await A.verifySession(undefined)).toBeNull();
+  });
+
+  it("never signs cookies with a key derived from the admin passcode", async () => {
+    const crypto = await import("node:crypto");
+    const { value } = await A.signSession({ email: "a@example.com", id: "x" });
+    const [e, i, exp, mac] = value.split(".");
+    const guess = crypto.createHmac("sha256", "pp:short-pass").update(`session.${e}.${i}.${exp}`).digest("base64url");
+    expect(mac).not.toBe(guess);
+    const stored = [...docs.entries()].find(([x]) => x.includes("|secret|"));
+    expect((stored?.[1] as { value: string }).value.length).toBeGreaterThanOrEqual(40);
   });
 });

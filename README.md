@@ -48,9 +48,15 @@ can only see the synthetic demo.
    From then on, signing in shows only their own band data, synced automatically (at most every 3 h).
 3. No code yet? They can create an account (demo data) and add the code later in Settings,
    or choose **Explore with demo data**.
+4. Setup runs once per account. After that, signing in (and the first open each day) only asks
+   **"When do you want to wake up tomorrow?"** on a Welcome back screen.
+5. **Sign out** (Settings) ends the session and any admin access, and plays the intro again.
+   A guest's demo setup is wiped on sign-out so the next person starts fresh.
 
 Passwords are stored as salted scrypt hashes; codes as SHA-256 hashes; sessions are signed
-httpOnly cookies (`PULSEPLAN_SESSION_SECRET`, falling back to one derived from the admin passcode).
+httpOnly cookies signed with `PULSEPLAN_SESSION_SECRET` (≥ 32 chars) or, if unset, a random key the
+server generates once and stores privately. Keys are never derived from the admin passcode. Admin
+unlock is tied to the session that entered the passcode and ends at sign-out.
 
 ## Structure
 ```

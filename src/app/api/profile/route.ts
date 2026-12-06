@@ -13,6 +13,6 @@ export async function POST(req: Request) {
     if (!isAdmin) return fail("Unlock real-data access first.", 403);
     if (!(await getProfileRow(p.data.profileId))) return fail("Unknown profile.", 404);
   }
-  (await cookies()).set(PROFILE_COOKIE, p.data.profileId, { path: "/", sameSite: "lax", maxAge: 30 * 86400 });
+  (await cookies()).set(PROFILE_COOKIE, p.data.profileId, { path: "/", sameSite: "lax", httpOnly: true, secure: process.env.NODE_ENV === "production", maxAge: 30 * 86400 });
   return json({ ok: true });
 }
