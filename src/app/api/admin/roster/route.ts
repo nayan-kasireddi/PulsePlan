@@ -1,18 +1,24 @@
 import { getSession } from "@/server/access";
 import { listRealProfiles, lastSync } from "@/server/db";
-import { refreshRoster, sensorBioConfigured } from "@/server/sensorbio/client";
+import { refreshParticipantNames, refreshRoster, sensorBioConfigured } from "@/server/sensorbio/client";
+import { loadParticipantNames } from "@/server/participantNames";
 import { json, fail } from "@/server/http";
 import { linkedProfiles } from "@/server/accounts";
 
 export const dynamic = "force-dynamic";
 
-/** Admin-only: list pseudonymous profiles (never names/emails). */
+/**
+ * Admin-only: list participants with their real names (from Sensor Bio) next to the pseudonym.
+ * Names never leave this route for anyone without the admin passcode; emails are never sent.
+ */
 export async function GET() {
   const { isAdmin } = await getSession();
   if (!isAdmin) return fail("Admin access required.", 403);
   const profiles = await listRealProfiles();
   const linked = await linkedProfiles();
-  return json({ profiles: await Promise.all(profiles.map(async (p) => ({ ...p, linked: linked.has(p.id), lastSync: await lastSync(p.id) }))) });
+  let names = await loadParticipantNames();
+  if (!names && sensorBioConfigured() && profiles.some((p) => p.source === "sensorbio_api")) names = await refreshParticipantNames().catch(() => null);
+  return json({ profiles: await Promise.all(profiles.map(async (p) => ({ ...p, name: names?.[p.id] ?? null, linked: linked.has(p.id), lastSync: await lastSync(p.id) }))) });
 }
 
 /** Admin-only: refresh the roster from Sensor Bio (assigns pseudonyms). */

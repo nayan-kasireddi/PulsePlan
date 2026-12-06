@@ -5,6 +5,7 @@ import { dedupeSleepSessions } from "@/lib/sleep";
 import { addDays, todayIn } from "@/lib/time";
 import { logSync, saveDailyMetrics, saveSleepSessions, upsertProfile } from "../db";
 import { loadIdentityMap, saveIdentityMap } from "../identity";
+import { namesForPseudonyms, saveParticipantNames, type OrgUser } from "../participantNames";
 import type { DailyMetrics } from "@/lib/types";
 
 /**
@@ -68,7 +69,25 @@ export async function refreshRoster(timeZone: string): Promise<string[]> {
   }
   await saveIdentityMap("sensorbio", map);
   for (const pid of Object.keys(map)) await upsertProfile({ id: pid, label: `Participant ${pid.toUpperCase()}`, source: "sensorbio_api", timeZone });
+  await refreshParticipantNames(map).catch(() => {}); // names are a convenience for admins; never block the roster
   return Object.keys(map);
+}
+
+/**
+ * Admin-only convenience: pull participants' names from `GET /v1/organizations/users` and store
+ * them server-side by pseudonym. Only `id` and `name` are read from each user; nothing else is kept.
+ */
+export async function refreshParticipantNames(idMap?: Record<string, string>): Promise<Record<string, string>> {
+  const map = idMap ?? (await loadIdentityMap("sensorbio"));
+  const users: OrgUser[] = [];
+  for (let page = 1, pages = 1; page <= pages && page <= 20; page++) {
+    const { data } = await get<{ users?: OrgUser[]; pagination?: { available_pages?: number; availabe_pages?: number } }>(`/v1/organizations/users?page=${page}&items_per_page=100`);
+    users.push(...(data?.users ?? []));
+    pages = data?.pagination?.available_pages ?? data?.pagination?.availabe_pages ?? 1;
+  }
+  const names = namesForPseudonyms(map, users);
+  await saveParticipantNames(names);
+  return names;
 }
 
 /** Sync the last `days` local dates for one pseudonymous participant into storage. */

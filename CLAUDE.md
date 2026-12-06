@@ -18,7 +18,7 @@
 - Keep Sensor Bio recovery, model-predicted readiness and self-reported readiness visibly separate; never combine into a score.
 - Scheduler (`src/lib/scheduler.ts`) is deterministic: never move fixed events, delete activities or reduce the sleep target. Document rule changes in `docs/PLANNING_RULES.md` and add tests.
 - Model integration: `src/server/model/adapter.ts`, contract `docs/MODEL_CONTRACT.md`. Default status `model_pending` with null prediction; fixtures only for the synthetic demo and labelled.
-- Real participant data requires the admin passcode; only pseudonymous ids reach the browser.
+- Real participant data requires the admin passcode. Participant names (from Sensor Bio, stored server-side only) are shown only in admin-unlocked sessions (Settings → Data source); participants and visitors only ever get pseudonymous ids. Never send emails or other Sensor Bio profile fields to the browser.
 - Motion: GSAP via `useGSAP`/`gsap.matchMedia`, respect `prefers-reduced-motion`, transform/opacity, clean up on unmount.
 - Imagery: Unsplash License stock (see `public/images/CREDITS.md`), never presented as participants. The Sensor Bio band render in `public/images/brand/` is Sensor Bio's; confirm permission before public use.
 - Sleep length is suggested, not asked (`suggestSleep()` rules S1–S4 in `docs/PLANNING_RULES.md`); `sleepMode: "manual"` is the opt-out in Settings.

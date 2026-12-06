@@ -88,8 +88,11 @@ function DataSource() {
   const [pass, setPass] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [profiles, setProfiles] = useState<{ id: string; label: string; source: string; linked?: boolean; lastSync: { at: number; status: string; message: string } | null }[]>([]);
+  const [profiles, setProfiles] = useState<{ id: string; label: string; name: string | null; source: string; linked?: boolean; lastSync: { at: number; status: string; message: string } | null }[]>([]);
   const [invites, setInvites] = useState<Record<string, string>>({});
+  const [q, setQ] = useState("");
+  const who = (p: { id: string; label: string; name: string | null }) => p.name ?? p.label;
+  const shown = q.trim() ? profiles.filter((p) => `${p.name ?? ""} ${p.id} ${p.label}`.toLowerCase().includes(q.trim().toLowerCase())) : profiles;
   const invite = async (id: string) => {
     setBusy(`inv-${id}`);
     try { const r = await api<{ code: string }>("/api/admin/invite", { method: "POST", body: JSON.stringify({ profileId: id }) }); setInvites((m) => ({ ...m, [id]: r.code })); }
@@ -106,7 +109,7 @@ function DataSource() {
 
   const select = async (id: string) => {
     setBusy(`sel-${id}`);
-    try { await api("/api/profile", { method: "POST", body: JSON.stringify({ profileId: id }) }); await reload(); toast({ title: `Switched to ${id === "demo" ? "the synthetic demo" : id.toUpperCase()}` }); }
+    try { await api("/api/profile", { method: "POST", body: JSON.stringify({ profileId: id }) }); await reload(); const p = profiles.find((x) => x.id === id); toast({ title: `Switched to ${id === "demo" ? "the synthetic demo" : p ? who(p) : id.toUpperCase()}` }); }
     catch (e) { toast({ title: "Could not switch profile", body: (e as Error).message, tone: "bad" }); }
     setBusy(null);
   };
@@ -114,7 +117,7 @@ function DataSource() {
   return (
     <div style={{ display: "grid", gap: 18 }}>
       <p className="small">
-        Current profile: <strong>{d.profile.label}</strong> · {d.profile.source === "synthetic_demo" ? <Prov kind="synthetic">Synthetic demo data</Prov> : <Prov kind="measured">{SOURCE_LABEL[d.profile.source]}</Prov>}
+        Current profile: <strong>{d.profileName ?? d.profile.label}</strong>{d.profileName && <span className="muted"> ({d.profile.id.toUpperCase()})</span>} · {d.profile.source === "synthetic_demo" ? <Prov kind="synthetic">Synthetic demo data</Prov> : <Prov kind="measured">{SOURCE_LABEL[d.profile.source]}</Prov>}
       </p>
       {!d.access.isAdmin ? (
         <>
@@ -143,7 +146,7 @@ function DataSource() {
             <button className="btn btn-sm" onClick={() => select("demo")} disabled={d.profile.id === "demo"}>Use synthetic demo</button>
             <button className="btn btn-sm" disabled={!d.access.sensorBioConfigured || busy === "roster"} onClick={async () => {
               setBusy("roster");
-              try { const r = await api<{ count: number }>(`/api/admin/roster?tz=${encodeURIComponent(d.settings.timeZone)}`, { method: "POST" }); toast({ title: `Roster refreshed: ${r.count} pseudonymous participants` }); await loadProfiles(); }
+              try { const r = await api<{ count: number }>(`/api/admin/roster?tz=${encodeURIComponent(d.settings.timeZone)}`, { method: "POST" }); toast({ title: `Roster refreshed: ${r.count} participants` }); await loadProfiles(); }
               catch (e) { toast({ title: "Roster refresh failed", body: (e as Error).message, tone: "bad" }); }
               setBusy(null);
             }}><Icon name="refresh" size={16} /> {busy === "roster" ? "Refreshing…" : "Refresh roster from Sensor Bio"}</button>
@@ -151,12 +154,20 @@ function DataSource() {
           </div>
           {!d.access.sensorBioConfigured && <Notice tone="warn">Sensor Bio is not connected. Add <code>SENSORBIO_API_KEY</code> to <code>.env.local</code> and restart. CSV import below still works.</Notice>}
           {profiles.length > 0 && (
-            <div style={{ maxHeight: 320, overflowY: "auto", border: "1px solid var(--line)", borderRadius: 10, padding: "0 12px" }}>
+            <div className="field">
+              <label htmlFor="roster-q">Find a participant</label>
+              <input id="roster-q" type="search" className="input" placeholder="Name or ID, e.g. P06" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" />
+              <span className="hint">Names come from Sensor Bio and are only shown while admin access is unlocked. Participants never see each other’s names.</span>
+            </div>
+          )}
+          {profiles.length > 0 && shown.length === 0 && <p className="small muted">No participant matches “{q}”.</p>}
+          {shown.length > 0 && (
+            <div style={{ maxHeight: 420, overflowY: "auto", border: "1px solid var(--line)", borderRadius: 10, padding: "0 12px" }}>
               <ul className="item-list">
-                {profiles.map((p) => (
+                {shown.map((p) => (
                   <li key={p.id} className="item">
                     <div>
-                      <div className="item-title">{p.label}{d.profile.id === p.id && <span className="small" style={{ color: "var(--orange-hi)" }}> · active</span>}{p.linked && <span className="small muted"> · account linked</span>}</div>
+                      <div className="item-title">{who(p)}{p.name && <span className="small muted num"> · {p.id.toUpperCase()}</span>}{d.profile.id === p.id && <span className="small" style={{ color: "var(--orange-hi)" }}> · active</span>}{p.linked && <span className="small muted"> · account linked</span>}</div>
                       {invites[p.id] && (
                         <div className="invite-code" role="status">
                           <span className="tiny muted">One-time band code (valid 30 days, shown once):</span>
@@ -170,7 +181,7 @@ function DataSource() {
                       {p.source === "sensorbio_api" && (
                         <button className="btn btn-sm" disabled={busy === `sync-${p.id}`} onClick={async () => {
                           setBusy(`sync-${p.id}`);
-                          try { const r = await api<{ withData: number; sessions: number }>("/api/admin/sync", { method: "POST", body: JSON.stringify({ profileId: p.id, days: 14 }) }); toast({ title: `Synced ${p.id.toUpperCase()}`, body: `${r.withData} of 14 days with measurements, ${r.sessions} sleep sessions.` }); await loadProfiles(); if (d.profile.id === p.id) await reload(); }
+                          try { const r = await api<{ withData: number; sessions: number }>("/api/admin/sync", { method: "POST", body: JSON.stringify({ profileId: p.id, days: 14 }) }); toast({ title: `Synced ${who(p)}`, body: `${r.withData} of 14 days with measurements, ${r.sessions} sleep sessions.` }); await loadProfiles(); if (d.profile.id === p.id) await reload(); }
                           catch (e) { toast({ title: "Sync failed", body: `${(e as Error).message} You can retry.`, tone: "bad" }); }
                           setBusy(null);
                         }}>{busy === `sync-${p.id}` ? "Syncing…" : "Sync 14 days"}</button>

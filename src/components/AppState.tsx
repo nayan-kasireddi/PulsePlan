@@ -14,6 +14,8 @@ export interface PlannerDoc {
 
 export interface AppData {
   profile: Profile;
+  /** Real name of the selected participant (admin-unlocked sessions only, else null). */
+  profileName: string | null;
   access: { isAdmin: boolean; adminConfigured: boolean; sensorBioConfigured: boolean; accountsEnabled: boolean };
   /** The signed-in person (own email only), or null for guests. */
   account: { email: string; linked: boolean } | null;

@@ -15,6 +15,7 @@ Source of truth: the official OpenAPI spec at https://developers.sensorbio.com/s
 | Endpoint | Used for |
 |---|---|
 | `GET /v1/organizations/users/ids` | roster (org key only) → pseudonyms `p01…` |
+| `GET /v1/organizations/users?page&items_per_page` | participant **names** for the admin roster (only `id` + `name` are read; email, birthday etc. are ignored) |
 | `GET /v1/scores?user_id&date` | Recovery / Sleep / Activity **scores** 0–100 (`data.{recovery,sleep,activity}.value`) |
 | `GET /v1/sleep?user_id&date` | sleep sessions ending on local `date`; stage minutes, `start/end_timestamp` (ms UTC), `tz_offset` (minutes), `biometrics.{resting_bpm,resting_hrv,hrv,brpm}` |
 | `GET /v1/step/details?user_id&date&granularity=month` | daily step series (`metrics[type=Steps].timeseries[{date,value}]`) |
@@ -40,5 +41,7 @@ per-row measurement date: the importer asks for one (or uses Last Sync date) and
 recent sync does not prove each metric is fresh. Names/emails become private pseudonyms (`i01…`).
 
 ## Privacy
-Identity maps live in `.data/private/` (git-ignored, mode 600). The browser only ever receives the
-selected profile's pseudonymous data, and only after admin unlock for real participants.
+Identity maps live in `identity_map` (Supabase, RLS-locked) or `.data/private/` (git-ignored, mode 600).
+Participant names are stored server-side (`user_docs`, kind `participant_names`) and sent to a browser
+only while admin access is unlocked, so the study team can find people in Settings → Data source.
+Participants and visitors only ever receive pseudonymous ids, and only their own linked data.

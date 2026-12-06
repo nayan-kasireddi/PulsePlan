@@ -3,6 +3,7 @@ import { getMeasurements, getSettings, withSleepSuggestion } from "@/server/data
 import { getDoc } from "@/server/db";
 import { accountsEnabled } from "@/server/accounts";
 import { sensorBioConfigured } from "@/server/sensorbio/client";
+import { loadParticipantNames } from "@/server/participantNames";
 import { json } from "@/server/http";
 import { todayIn, isValidTimeZone } from "@/lib/time";
 import type { AcceptedPlan, CheckIn, EveningFeedback } from "@/lib/types";
@@ -20,6 +21,8 @@ export async function GET(req: Request) {
   const { settings, sleepSuggestion } = withSleepSuggestion(saved, m.sleep, date);
   return json({
     profile,
+    // Real name of the selected participant: admin-unlocked sessions only.
+    profileName: isAdmin && profile.source === "sensorbio_api" ? ((await loadParticipantNames())?.[profile.id] ?? null) : null,
     access: { isAdmin, adminConfigured: adminConfigured(), sensorBioConfigured: sensorBioConfigured(), accountsEnabled: accountsEnabled() },
     // The signed-in person's own email and link status only (never other accounts).
     account: account ? { email: account.email, linked: Boolean(account.profileId) } : null,

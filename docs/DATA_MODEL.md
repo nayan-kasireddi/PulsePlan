@@ -33,6 +33,9 @@ Stored in `user_docs` under the reserved key `__system__` (RLS-locked; never sen
 - kind `account`, key = lower-case email: `{ id, email, hash (scrypt), profileId | null, createdAt, linkedAt }`.
   The email ↔ pseudonym link is re-identification data, like `identity_map`.
 - kind `invite`, key = SHA-256 of the code: `{ profileId, createdAt, expiresAt, usedAt, usedBy }`. Single use.
+- kind `participant_names`, key `sensorbio`: `{ p01: "Name", … }` from `GET /v1/organizations/users`
+  (only `name` is kept). Re-identification data: sent only to admin-unlocked sessions
+  (`/api/admin/roster`, and `profileName` in `/api/state`).
 
 ## User documents (`user_docs`)
 Scoped to the signed-in account (`acct:<id>`) or, for guests, an anonymous browser id, plus profile: `settings`, `planner` (per date), `accepted` (per

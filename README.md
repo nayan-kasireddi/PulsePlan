@@ -34,7 +34,8 @@ None use `NEXT_PUBLIC_`; they never reach the browser.
 
 ## Using real data
 1. Set `SENSORBIO_API_KEY` and `PULSEPLAN_ADMIN_PASSCODE`, restart.
-2. Settings → Data source → enter passcode → **Refresh roster** (assigns pseudonyms p01…).
+2. Settings → Data source → enter passcode → **Refresh roster** (assigns pseudonyms p01… and loads each
+   participant's name from Sensor Bio, shown only to admins; search by name or ID).
 3. **Sync 14 days** for a participant, then **Use**. Or import a summary CSV export.
 
 Identity mappings and the database live in `.data/` (git-ignored). Visitors without the passcode
