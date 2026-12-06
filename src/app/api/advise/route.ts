@@ -5,10 +5,10 @@ import { getDoc, putDoc } from "@/server/db";
 import { fail, json, parseBody } from "@/server/http";
 import { predictReadiness } from "@/server/model/adapter";
 import { loadModelInputs } from "@/server/model/history";
-import { adviceCacheKey, buildAdviceFacts, hhmm, requestAdvice } from "@/server/advice";
+import { adviceCacheKey, buildAdviceFacts, requestAdvice } from "@/server/advice";
 import { activitySleepExtra, computeSleepTargets } from "@/lib/sleep";
 import { ACTIVITIES } from "@/lib/activities";
-import { isValidTimeZone, todayIn } from "@/lib/time";
+import { clockLabel, isValidTimeZone, todayIn } from "@/lib/time";
 import type { ActivityAdvice, ActivityKind, CheckIn, FlexibleActivity, ReadinessPrediction } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -78,12 +78,12 @@ export async function POST(req: Request) {
       intensity: a.intensity,
       duration_minutes: a.durationMins,
       exercise,
-      start_local: a.start != null ? hhmm(a.start) : null,
+      start_local: a.start != null ? clockLabel(a.start) : null, // "5:00 pm": the AI repeats it as written
       minutes_before_winddown: a.start != null ? t.windDownPos - (a.start + a.durationMins) : null,
     },
     readiness: { predicted: prediction.status === "available" ? prediction.predicted_readiness : null, labels_used: prediction.labels_used ?? 0, label_source: prediction.label_source ?? null },
     ...facts,
-    sleep_plan: { bedtime_local: hhmm(t.inBedPos), wind_down_local: hhmm(t.windDownPos), asleep_minutes: withIt.sleepTargetMins, extra_sleep_minutes: extraMins, reason: bedtime.reason },
+    sleep_plan: { bedtime_local: clockLabel(t.inBedPos), wind_down_local: clockLabel(t.windDownPos), asleep_minutes: withIt.sleepTargetMins, extra_sleep_minutes: extraMins, reason: bedtime.reason },
   };
 
   const key = adviceCacheKey(date, body);

@@ -1,7 +1,7 @@
 import "server-only";
 import crypto from "node:crypto";
 import type { ActivityAdvice, CheckIn, Condition, DailyMetrics, EveningFeedback, Profile, SleepSession, TodayCondition, UserSettings } from "@/lib/types";
-import { addDays, toHHMM } from "@/lib/time";
+import { addDays } from "@/lib/time";
 import { suggestSleep } from "@/lib/sleep";
 import { getDoc } from "./db";
 
@@ -176,4 +176,3 @@ export async function requestAdvice(body: { participant_id: string; assessment_d
   return parseAdvice(r.json, { bedtime });
 }
 
-export const hhmm = (min: number) => toHHMM(((Math.round(min) % 1440) + 1440) % 1440);
