@@ -13,6 +13,14 @@ from readiness_engine import calculate_readiness_from_data
 # Shows in Render -> Logs alongside uvicorn's own messages.
 logger = logging.getLogger("uvicorn.error")
 
+# gemini-2.5-flash-lite is no longer offered to new Google projects (404 NOT_FOUND).
+# Override with the GEMINI_MODEL environment variable on Render if needed.
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
+
+
+def gemini_model():
+    return os.getenv("GEMINI_MODEL") or DEFAULT_GEMINI_MODEL
+
 
 app = FastAPI(
     title="Green Light API",
@@ -135,10 +143,7 @@ def generate_gemini_interpretation(
             detail="Gemini API key is not configured."
         )
 
-    model = os.getenv(
-        "GEMINI_MODEL",
-        "gemini-2.5-flash-lite"
-    )
+    model = gemini_model()
 
     client = genai.Client(api_key=api_key)
 
@@ -349,10 +354,7 @@ def interpret_readiness(
             "verdict": verdict,
             "reason": reason,
             "ai_interpretation": interpretation,
-            "model": os.getenv(
-                "GEMINI_MODEL",
-                "gemini-2.5-flash-lite"
-            ),
+            "model": gemini_model(),
             "disclaimer": (
                 "Experimental wellness estimate. "
                 "Not medical advice or a safety certification."
