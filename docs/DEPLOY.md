@@ -20,9 +20,16 @@ Vercel runs the Next.js app; **Supabase stores all data** (local SQLite is not u
 | `SENSORBIO_API_KEY` | Sensor Bio org API key |
 | `PULSEPLAN_ADMIN_PASSCODE` | long random passcode (unlocks real participant data) |
 | `PULSEPLAN_SESSION_SECRET` | long random string, e.g. `openssl rand -hex 32` (signs login and admin cookies; at least 32 characters. If unset, the server generates a random key once and stores it in Supabase. Never derived from the passcode) |
-| `READINESS_MODEL_MODE` | `pending` (until the teammate's model exists) |
+| `READINESS_MODEL_MODE` | `remote` (see below; `pending` turns the model off) |
 
-Optional: `READINESS_MODEL_URL`, `READINESS_MODEL_TOKEN`, `VAPID_*`.
+Readiness model (Arjun's Green Light service on Render): `READINESS_MODEL_MODE=remote`,
+`READINESS_MODEL_URL=https://green-light-api.onrender.com/predict`, and `READINESS_MODEL_TOKEN` set to the
+same value as `READINESS_MODEL_TOKEN` on Render. Until a trained model is deployed there, `/predict`
+replies `model_pending` and the app shows "Readiness model coming soon". Render's free plan sleeps
+after ~15 min idle and Pulse Plan waits 8 s, so the first request after a quiet spell can show
+"model unavailable".
+
+Optional: `VAPID_*`.
 Not needed on Vercel: `SENSORBIO_SDK_KEY`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_DB_*`.
 
 4. **Deploy.**
