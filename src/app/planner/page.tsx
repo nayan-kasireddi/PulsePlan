@@ -365,7 +365,6 @@ function PlannerInner() {
         settings={settings}
         today={date}
         onClose={() => setDetailId(null)}
-        onSwitchVariant={(vid) => detail && save({ ...doc, flexible: doc.flexible.map((f) => (f.id === detail.id ? { ...f, currentVariantId: vid } : f)) }, "Option switched", doc)}
         onEdit={() => { if (detail) { setEditing({ type: "activity", id: detail.id }); setDetailId(null); } }}
       />
     </div>

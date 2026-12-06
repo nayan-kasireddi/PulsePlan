@@ -201,7 +201,7 @@ function StartOver() {
     setBusy(true);
     try {
       await api("/api/reset", { method: "POST" });
-      try { localStorage.removeItem("pp.reminders.v1"); sessionStorage.removeItem("pp.intro"); sessionStorage.removeItem("pp.demo"); } catch {}
+      try { localStorage.removeItem("pp.reminders.v1"); localStorage.removeItem("pp.notifPrompt.v1"); sessionStorage.removeItem("pp.intro"); sessionStorage.removeItem("pp.demo"); } catch {}
       await reload();
       router.replace("/welcome");
     } catch (e) {

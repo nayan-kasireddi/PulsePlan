@@ -87,5 +87,6 @@ participants always get `model_pending` in fixture mode.
 ## Evaluation data from Pulse Plan
 
 New check-ins (`/api/checkin`) and evening feedback (`/api/feedback`) are stored with timestamps in
-the local SQLite DB (`.data/pulseplan.db`, table `user_docs`, kinds `checkin` / `feedback`).
+table `user_docs` (kinds `checkin` / `feedback`): Supabase when configured, otherwise the local
+SQLite DB (`.data/pulseplan.db`). The morning check-in's `exerciseReadiness` (0–10) is the label.
 No historical survey responses exist before the demo, and none are fabricated.

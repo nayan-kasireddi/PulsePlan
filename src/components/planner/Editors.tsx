@@ -100,7 +100,6 @@ export function ActivityForm({ initial, settings, onSave, onCancel }: { initial?
   const [useWindow, setUseWindow] = useState(Boolean(a.window));
   const [err, setErr] = useState<string | null>(null);
   const main = a.variants[0];
-  const alts = a.variants.slice(1);
   const setVariant = (i: number, p: Partial<(typeof a.variants)[number]>) => setA({ ...a, variants: a.variants.map((v, j) => (j === i ? { ...v, ...p } : v)) });
 
   return (
@@ -109,8 +108,8 @@ export function ActivityForm({ initial, settings, onSave, onCancel }: { initial?
         e.preventDefault();
         if (!a.title.trim()) return setErr("Give the activity a name.");
         if (a.window && a.window.end <= a.window.start) return setErr("Preferred window must end after it starts.");
-        const ids = new Set(a.variants.map((v) => v.id));
-        onSave({ ...a, title: a.title.trim(), window: useWindow ? a.window ?? { start: 17 * 60, end: 19 * 60 } : null, currentVariantId: ids.has(a.currentVariantId) ? a.currentVariantId : a.variants[0].id });
+        // One version per activity: shorter/lighter alternatives are no longer set up in the UI.
+        onSave({ ...a, title: a.title.trim(), window: useWindow ? a.window ?? { start: 17 * 60, end: 19 * 60 } : null, variants: [main], currentVariantId: main.id });
       }}
       style={{ display: "grid", gap: 14 }}
       aria-label={initial ? "Edit activity" : "Add activity"}
@@ -168,30 +167,6 @@ export function ActivityForm({ initial, settings, onSave, onCancel }: { initial?
           <TimeInput id="ac-we" label="Until" minutes={a.window.end} onChange={(m) => setA({ ...a, window: { ...a.window!, end: m } })} />
         </div>
       )}
-      <fieldset style={{ border: "1px solid var(--line)", borderRadius: 10, padding: 14, margin: 0, display: "grid", gap: 10 }}>
-        <legend className="label" style={{ padding: "0 6px" }}>Shorter or lighter alternatives</legend>
-        <p className="hint">Used only if the full version does not fit, or offered for you to consider. Pulse Plan never invents these.</p>
-        {alts.map((v, i) => (
-          <div key={v.id} className="grid-3" style={{ alignItems: "end" }}>
-            <div className="field"><label htmlFor={`alt-l-${v.id}`}>Label</label><input id={`alt-l-${v.id}`} className="input" value={v.label} onChange={(e) => setVariant(i + 1, { label: e.target.value })} /></div>
-            <div className="field"><label htmlFor={`alt-d-${v.id}`}>Minutes</label><input id={`alt-d-${v.id}`} className="input num" type="number" min={5} max={480} step={5} value={v.durationMins} onChange={(e) => setVariant(i + 1, { durationMins: Math.max(5, Number(e.target.value) || 5) })} /></div>
-            <div className="field">
-              <label htmlFor={`alt-i-${v.id}`}>Intensity</label>
-              <div style={{ display: "flex", gap: 6 }}>
-                <select id={`alt-i-${v.id}`} className="select" value={v.intensity} onChange={(e) => setVariant(i + 1, { intensity: e.target.value as Intensity })}>
-                  {INTENSITIES.map((x) => <option key={x.v} value={x.v}>{x.label}</option>)}
-                </select>
-                <button type="button" className="btn btn-ghost icon-btn" aria-label={`Remove alternative ${v.label}`} onClick={() => setA({ ...a, variants: a.variants.filter((x) => x.id !== v.id) })}>×</button>
-              </div>
-            </div>
-          </div>
-        ))}
-        {a.variants.length < 4 && (
-          <button type="button" className="btn btn-sm" style={{ justifySelf: "start" }} onClick={() => setA({ ...a, variants: [...a.variants, { id: newId(), label: "Shorter version", durationMins: Math.max(10, Math.round(main.durationMins / 2 / 5) * 5), intensity: main.intensity === "vigorous" ? "moderate" : "light" }] })}>
-            + Add an alternative
-          </button>
-        )}
-      </fieldset>
       {err && <p className="error-text" role="alert">{err}</p>}
       <div className="row">
         <button type="submit" className="btn btn-primary">{initial ? "Save activity" : "Add activity"}</button>

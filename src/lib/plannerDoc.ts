@@ -44,9 +44,9 @@ export function exampleDoc(date: string, s: UserSettings): PlannerDocShape {
       { id: newId(), title: "Team dinner", category: "appointment", start: 19 * 60 + 30, end: 21 * 60, bufferBefore: 15, bufferAfter: 15 },
     ],
     flexible: [
-      makeActivity("strength", s, { title: "Lower-body strength", priority: 3, variants: [v("main", "Full session", 75, "vigorous"), v("short", "Shorter session", 40, "vigorous"), v("light", "Technique & mobility", 25, "light")], recoveryMins: 15 }),
-      makeActivity("focus", s, { title: "Problem set", priority: 3, variants: [v("main", "Deep work block", 120, "light"), v("short", "Focused hour", 60, "light")] }),
-      makeActivity("running", s, { title: "Easy run", priority: 1, variants: [v("main", "Easy run", 35, "moderate"), v("walk", "Brisk walk instead", 25, "light")], recoveryMins: 10 }),
+      makeActivity("strength", s, { title: "Lower-body strength", priority: 3, variants: [v("main", "Full session", 75, "vigorous")], recoveryMins: 15 }),
+      makeActivity("focus", s, { title: "Problem set", priority: 3, variants: [v("main", "Deep work block", 120, "light")] }),
+      makeActivity("running", s, { title: "Easy run", priority: 1, variants: [v("main", "Easy run", 35, "moderate")], recoveryMins: 10 }),
       makeActivity("relax", s, { title: "Stretch & breathe", priority: 1, variants: [v("main", "Stretch", 15, "light")] }),
     ],
   };

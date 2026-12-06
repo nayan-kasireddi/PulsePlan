@@ -43,3 +43,8 @@ The result is labelled a *planning suggestion*; it is not medical advice.
 In-bed target = wake time − (suggested asleep + settle). The scheduler still never moves the
 sleep block or shortens it. `sleepMode: "manual"` (Settings → Sleep → "Set my own") uses the
 person's own values instead. Tests: `tests/sleep.test.ts`.
+
+## UI note: one version per activity (2026-12)
+To keep planning simple, the app no longer lets people set up shorter/lighter alternatives, and the
+example day has none. Rules R4 and C1 still exist in the engine but only act on activities that carry
+alternatives (e.g. data saved before this change); new and edited activities are saved with one version.

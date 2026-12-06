@@ -6,6 +6,7 @@ import { Icon } from "@/components/Icon";
 import { Prov } from "@/components/ui";
 import { BandShowcase, CountUp, Marquee, Tagline } from "@/components/fx";
 import { Vitals } from "@/components/Vitals";
+import { NotifyPrompt } from "@/components/NotifyPrompt";
 import { gsap, useGSAP } from "@/components/motion";
 import { CheckInSheet, dueCheckIn, type CheckInKind } from "@/components/CheckIns";
 import { QuickAdd } from "@/components/QuickAdd";
@@ -100,6 +101,8 @@ export default function HomePage() {
 
   return (
     <div ref={root} className="today">
+      <NotifyPrompt />
+
       {/* ---------------- hero ---------------- */}
       <section className="hero card" data-reveal aria-labelledby="hero-h">
         <div className="hero-copy">
